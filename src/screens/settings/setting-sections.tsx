@@ -3,7 +3,9 @@ import { Pressable, View, type KeyboardTypeOptions } from 'react-native';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LabeledInput } from '@/components/ui/labeled-input';
+import { revlogRepository } from '@/data/revlog-repository';
 import {
   normalizeSteps,
   SETTING_DEFAULTS,
@@ -11,6 +13,13 @@ import {
   type LeechAction,
 } from '@/data/settings-repository';
 import { useSettingsStore } from '@/store/settings-store';
+import {
+  canOptimize,
+  MIN_REVIEWS_FOR_OPTIMIZATION,
+  optimizeWeights,
+  type OptimizableReview,
+  type OptimizationResult,
+} from '@/utils/fsrs-optimizer';
 
 import {
   parseWholeNumber,
@@ -241,6 +250,163 @@ export function LeechActionSection() {
         onPress={handleSaveAction}
       />
       {actionSavedFlash ? <AppText variant="muted">Saved.</AppText> : null}
+    </View>
+  );
+}
+
+/** FSRS weight optimization card: shows review count, optimization availability,
+ *  and custom-weights status. Runs replay-based optimization over all 21 FSRS-6
+ *  weights. Imports revlogRepository directly — this is a power-user feature
+ *  and the settings store doesn't expose listAllForOptimization. */
+export function FsrsOptimizationSection() {
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [customWeightsActive, setCustomWeightsActive] = useState<boolean | null>(null);
+  const [optimizeConfirmVisible, setOptimizeConfirmVisible] = useState(false);
+  const [resetConfirmVisible, setResetConfirmVisible] = useState(false);
+  const [optimizing, setOptimizing] = useState(false);
+  const [result, setResult] = useState<OptimizationResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([revlogRepository.getReviewCount(), useSettingsStore.getState().getWeights()])
+      .then(([count, weights]) => {
+        if (cancelled) return;
+        setReviewCount(count);
+        setCustomWeightsActive(weights !== null);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const optimizationAvailable = reviewCount !== null && canOptimize(reviewCount);
+
+  const handleOptimize = async () => {
+    setOptimizeConfirmVisible(false);
+    setOptimizing(true);
+    setError(null);
+    setResult(null);
+    try {
+      const allReviews = await revlogRepository.listAllForOptimization();
+      const reviews: OptimizableReview[] = allReviews.map((entry) => ({
+        cardId: entry.cardId,
+        rating: entry.rating,
+        scheduledDays: entry.scheduledDays,
+        previousDays: entry.previousDays,
+        reviewedAt: entry.reviewedAt,
+        durationMs: entry.durationMs,
+      }));
+      const currentWeights = await useSettingsStore.getState().getWeights();
+      const optimizationResult = await optimizeWeights(reviews, currentWeights ?? undefined);
+      if (optimizationResult.improved) {
+        await useSettingsStore.getState().setWeights(optimizationResult.weights);
+        setCustomWeightsActive(true);
+      }
+      setResult(optimizationResult);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Optimization failed.');
+    } finally {
+      setOptimizing(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setResetConfirmVisible(false);
+    setError(null);
+    try {
+      await useSettingsStore.getState().clearWeights();
+      setCustomWeightsActive(false);
+      setResult(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to reset weights.');
+    }
+  };
+
+  return (
+    <View className="gap-4 rounded-card border border-border bg-surface px-4 py-4">
+      <View className="gap-1">
+        <AppText variant="label">FSRS Weight Optimization</AppText>
+        {reviewCount === null ? (
+          <AppText variant="muted">
+            {loadError ? 'Could not load review data.' : 'Loading…'}
+          </AppText>
+        ) : (
+          <AppText variant="title">{reviewCount.toLocaleString()} reviews</AppText>
+        )}
+      </View>
+
+      {reviewCount !== null ? (
+        <View className="gap-1">
+          <AppText variant="small">
+            {optimizationAvailable
+              ? `Optimization available (need ${MIN_REVIEWS_FOR_OPTIMIZATION.toLocaleString()}+ reviews).`
+              : `Need ${MIN_REVIEWS_FOR_OPTIMIZATION.toLocaleString()} reviews to optimize — ${(MIN_REVIEWS_FOR_OPTIMIZATION - reviewCount).toLocaleString()} more to go.`}
+          </AppText>
+          <AppText variant="small">
+            {customWeightsActive ? 'Custom weights are active.' : 'Using default FSRS-6 weights.'}
+          </AppText>
+        </View>
+      ) : null}
+
+      <AppText variant="small">
+        Fits all 21 FSRS-6 weights to your review history by replaying each card&apos;s
+        reviews through the scheduler and minimizing prediction error. Takes a few seconds
+        on large collections.
+      </AppText>
+
+      {result ? (
+        <View className="gap-1">
+          <AppText variant="label">Last result</AppText>
+          <AppText variant="small">
+            RMSE {result.rmse.toFixed(4)} · {result.reviewCount.toLocaleString()} reviews ·{' '}
+            {result.improved
+              ? 'Improved — new weights saved.'
+              : 'No improvement — weights unchanged.'}
+          </AppText>
+        </View>
+      ) : null}
+
+      {error ? <AppText variant="muted">{error}</AppText> : null}
+
+      <AppButton
+        label={optimizing ? 'Optimizing…' : 'Optimize weights'}
+        variant="primary"
+        disabled={!optimizationAvailable || optimizing}
+        onPress={() => setOptimizeConfirmVisible(true)}
+      />
+
+      {customWeightsActive ? (
+        <AppButton
+          label="Reset to defaults"
+          variant="secondary"
+          disabled={optimizing}
+          onPress={() => setResetConfirmVisible(true)}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        visible={optimizeConfirmVisible}
+        title="Optimize FSRS weights?"
+        message={`This replays all ${reviewCount?.toLocaleString() ?? ''} reviews through the FSRS-6 scheduler to fit the 21 weights to your history. Takes a few seconds. If the fit improves, your current weights are replaced.`}
+        confirmLabel="Optimize"
+        onConfirm={() => void handleOptimize()}
+        onCancel={() => setOptimizeConfirmVisible(false)}
+      />
+
+      <ConfirmDialog
+        visible={resetConfirmVisible}
+        title="Reset weights to defaults?"
+        message="Discards your optimized weights and restores the default FSRS-6 parameters. Your review history is not affected."
+        confirmLabel="Reset"
+        destructive
+        onConfirm={() => void handleReset()}
+        onCancel={() => setResetConfirmVisible(false)}
+      />
     </View>
   );
 }

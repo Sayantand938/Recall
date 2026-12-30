@@ -50,6 +50,8 @@ const COMMAND_ORDER = [
   'export',
   'delete-note',
   'find-duplicates',
+  'optimize-weights',
+  'clear-weights',
 ];
 
 async function main(): Promise<void> {

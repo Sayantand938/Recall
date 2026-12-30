@@ -19,6 +19,9 @@ type SettingsStore = {
   setDailyNewLimit: (value: number) => Promise<void>;
   getDailyReviewLimit: () => Promise<number>;
   setDailyReviewLimit: (value: number) => Promise<void>;
+  getWeights: () => Promise<number[] | null>;
+  setWeights: (weights: number[]) => Promise<void>;
+  clearWeights: () => Promise<void>;
 };
 
 /** Settings data gateway — screens call these actions, never the
@@ -40,4 +43,7 @@ export const useSettingsStore = create<SettingsStore>(() => ({
   setDailyNewLimit: (value) => settingsRepository.setDailyNewLimit(value),
   getDailyReviewLimit: () => settingsRepository.getDailyReviewLimit(),
   setDailyReviewLimit: (value) => settingsRepository.setDailyReviewLimit(value),
+  getWeights: () => settingsRepository.getWeights(),
+  setWeights: (weights) => settingsRepository.setWeights(weights),
+  clearWeights: () => settingsRepository.clearWeights(),
 }));

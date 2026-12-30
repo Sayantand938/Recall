@@ -78,6 +78,13 @@ export interface SettingsRepository {
   getDailyReviewLimit(): Promise<number>;
   /** Set the daily review limit; must be a non-negative integer. */
   setDailyReviewLimit(value: number): Promise<void>;
+  /** Custom FSRS-6 weights as a 21-element number array, or null if unset
+   *  (scheduler falls back to ts-fsrs defaults). Stored as JSON. */
+  getWeights(): Promise<number[] | null>;
+  /** Set custom FSRS-6 weights; must be exactly 21 finite numbers. */
+  setWeights(weights: number[]): Promise<void>;
+  /** Clear custom weights, reverting to ts-fsrs defaults. */
+  clearWeights(): Promise<void>;
 }
 
 type SettingRow = {
@@ -96,6 +103,8 @@ const LEECH_THRESHOLD_KEY = 'leech_threshold';
 const LEECH_ACTION_KEY = 'leech_action';
 const DAILY_NEW_LIMIT_KEY = 'daily_new_limit';
 const DAILY_REVIEW_LIMIT_KEY = 'daily_review_limit';
+const FSRS_WEIGHTS_KEY = 'fsrs_weights';
+const FSRS_WEIGHT_COUNT = 21;
 
 const LEECH_ACTIONS: readonly LeechAction[] = ['none', 'tag', 'suspend'];
 
@@ -224,6 +233,42 @@ class SQLiteSettingsRepository implements SettingsRepository {
       throw new Error(`daily_review_limit must be an integer between ${min} and ${max}, got ${value}`);
     }
     await this.set(DAILY_REVIEW_LIMIT_KEY, String(value));
+  }
+
+  async getWeights(): Promise<number[] | null> {
+    const raw = await this.get(FSRS_WEIGHTS_KEY);
+    if (raw === null) return null;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === FSRS_WEIGHT_COUNT &&
+        parsed.every((w) => typeof w === 'number' && Number.isFinite(w))
+      ) {
+        return parsed as number[];
+      }
+    } catch {
+      // Corrupt JSON — fall through to null.
+    }
+    return null;
+  }
+
+  async setWeights(weights: number[]): Promise<void> {
+    if (
+      !Array.isArray(weights) ||
+      weights.length !== FSRS_WEIGHT_COUNT ||
+      weights.some((w) => !Number.isFinite(w))
+    ) {
+      throw new Error(
+        `fsrs_weights must be an array of ${FSRS_WEIGHT_COUNT} finite numbers`,
+      );
+    }
+    await this.set(FSRS_WEIGHTS_KEY, JSON.stringify(weights));
+  }
+
+  async clearWeights(): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync('DELETE FROM settings WHERE key = ?', FSRS_WEIGHTS_KEY);
   }
 }
 

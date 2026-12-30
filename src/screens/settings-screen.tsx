@@ -16,6 +16,7 @@ import { colors } from '@/theme/colors';
 import {
   dailyNewLimitField,
   dailyReviewLimitField,
+  FsrsOptimizationSection,
   leechThresholdField,
   learningStepsField,
   LeechActionSection,
@@ -114,6 +115,8 @@ export function SettingsScreen() {
           />
 
           <LeechActionSection />
+
+          <FsrsOptimizationSection />
 
           <SettingSection
             title="Daily New Limit"

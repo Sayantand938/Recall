@@ -48,20 +48,24 @@ function parseSteps(stepsStr: string): FsrsStep[] {
 }
 
 /** Create an FSRS scheduler with all user settings applied:
- *  desired retention, fuzz, learning/relearning steps, maximum interval. */
+ *  desired retention, fuzz, learning/relearning steps, maximum interval,
+ *  and custom FSRS weights (when set via weight optimization). */
 async function createScheduler() {
-  const [desiredRetention, learningStepsStr, relearningStepsStr, maximumInterval] = await Promise.all([
-    settingsRepository.getDesiredRetention(),
-    settingsRepository.getLearningSteps(),
-    settingsRepository.getRelearningSteps(),
-    settingsRepository.getMaximumInterval(),
-  ]);
+  const [desiredRetention, learningStepsStr, relearningStepsStr, maximumInterval, customWeights] =
+    await Promise.all([
+      settingsRepository.getDesiredRetention(),
+      settingsRepository.getLearningSteps(),
+      settingsRepository.getRelearningSteps(),
+      settingsRepository.getMaximumInterval(),
+      settingsRepository.getWeights(),
+    ]);
   return fsrs({
     enable_fuzz: true,
     request_retention: desiredRetention,
     learning_steps: parseSteps(learningStepsStr),
     relearning_steps: parseSteps(relearningStepsStr),
     maximum_interval: maximumInterval,
+    ...(customWeights !== null ? { w: customWeights } : {}),
   });
 }
 

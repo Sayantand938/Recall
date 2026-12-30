@@ -48,6 +48,9 @@ export interface RevlogRepository {
   deleteById(id: number): Promise<RevlogEntry | null>;
   /** Total reviews across all cards, for FSRS optimization gating. */
   getReviewCount(): Promise<number>;
+  /** All reviews ordered by card_id then reviewed_at ASC, for replay-based
+   *  FSRS weight optimization. No limit — callers should gate on count first. */
+  listAllForOptimization(): Promise<RevlogEntry[]>;
 }
 
 type RevlogRow = {
@@ -181,6 +184,14 @@ class SQLiteRevlogRepository implements RevlogRepository {
 
   async getReviewCount(): Promise<number> {
     return this.count();
+  }
+
+  async listAllForOptimization(): Promise<RevlogEntry[]> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<RevlogRow>(
+      `${REVLOG_SELECT} ORDER BY card_id ASC, reviewed_at ASC, id ASC`,
+    );
+    return rows.map(revlogFromRow);
   }
 }
 

@@ -5,19 +5,16 @@
  * ## Data contract
  *
  * The app schedules with FSRS-6 (21 weights) through ts-fsrs' legacy `FSRS`
- * class at the default desired retention of 0.9. `OptimizableReview` mirrors
- * a revlog row with these semantics:
+ * class. `OptimizableReview` mirrors a revlog row with these semantics:
  *
- * - `previousDays` — days elapsed since the card's previous review (deltaT).
- * - `scheduledDays` — the interval (in days) scheduled at that previous review.
- *
- * At a desired retention of 0.9, ts-fsrs schedules `interval = round(stability)`
- * (verified against ts-fsrs v6.0.1: `next_interval(S, 0.9) === round(S)`), so
- * `scheduledDays` approximates the card's stability going into this review.
- *
- * `OptimizableReview` carries no `cardId`, so reviews cannot be grouped into
- * per-card histories; `reviewedAt` and `durationMs` are carried for the
- * caller's convenience but are not needed by the optimizer's loss.
+ * - `cardId` — groups reviews into per-card histories for replay-based
+ *   optimization. Each card's reviews are replayed through the FSRS-6 state
+ *   machine in chronological order.
+ * - `rating` — FSRS scale (1 = Again ... 4 = Easy).
+ * - `reviewedAt` — epoch milliseconds; used as the replay timestamp.
+ * - `scheduledDays` / `previousDays` / `durationMs` — carried for caller
+ *   convenience and backward compatibility; the replay-based loss uses
+ *   `cardId`, `rating`, and `reviewedAt` only.
  */
 
 /** Minimum number of stored reviews before weight optimization is allowed. */
@@ -25,10 +22,11 @@ export const MIN_REVIEWS_FOR_OPTIMIZATION = 10000;
 
 /**
  * One review, stripped to what weight optimization needs. `rating` uses the
- * FSRS scale (1 = Again ... 4 = Easy); intervals are in days; `reviewedAt`
- * is epoch milliseconds.
+ * FSRS scale (1 = Again ... 4 = Easy); `reviewedAt` is epoch milliseconds.
+ * `cardId` groups reviews into per-card histories for replay.
  */
 export type OptimizableReview = {
+  cardId: string;
   rating: number;
   scheduledDays: number;
   previousDays: number;
