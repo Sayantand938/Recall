@@ -10,7 +10,7 @@ import {
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
-import { colors } from '@/theme/colors';
+import { colors, fonts } from '@/theme/colors';
 
 export type DeckNameDialogProps = {
   visible: boolean;
@@ -96,6 +96,7 @@ export function DeckNameDialog({
                 paddingHorizontal: 12,
                 color: colors.textPrimary,
                 fontSize: 16,
+                fontFamily: fonts.jbRegular,
               }}
             />
           </View>

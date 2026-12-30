@@ -13,6 +13,7 @@ module.exports = {
     extend: {
       colors: mapKeys(tokens.colors),
       borderRadius: mapKeys(tokens.radius),
+      fontFamily: mapKeys(tokens.fontFamily),
     },
   },
   plugins: [],

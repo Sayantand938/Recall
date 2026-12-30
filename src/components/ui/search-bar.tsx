@@ -24,7 +24,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search cards' }:
         placeholderTextColor={colors.textMuted}
         returnKeyType="search"
         autoCorrect={false}
-        className="flex-1 text-base text-text-primary"
+        className="flex-1 text-base font-jb-regular text-text-primary"
       />
       {value.length > 0 ? (
         <Pressable

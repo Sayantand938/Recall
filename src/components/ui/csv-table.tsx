@@ -34,7 +34,7 @@ export function CsvTable({ csv }: CsvTableProps) {
                 <View
                   key={columnIndex}
                   className={`flex-1 px-3 py-2 ${columnIndex === columnCount - 1 ? '' : 'border-r border-border'}`}>
-                  <AppText variant="small" className={isHeader ? 'font-bold text-text-primary' : undefined}>
+                  <AppText variant="small" className={isHeader ? 'font-jb-bold text-text-primary' : undefined}>
                     {row[columnIndex] ?? ''}
                   </AppText>
                 </View>

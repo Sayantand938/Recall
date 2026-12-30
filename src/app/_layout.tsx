@@ -2,12 +2,28 @@ import '@/polyfills/crypto';
 import '@/theme/interop';
 import '@/global.css';
 
+import { useEffect } from 'react';
+import {
+  JetBrainsMono_400Regular,
+  JetBrainsMono_400Regular_Italic,
+  JetBrainsMono_500Medium,
+  JetBrainsMono_600SemiBold,
+  JetBrainsMono_700Bold,
+  useFonts,
+} from '@expo-google-fonts/jetbrains-mono';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { colors } from '@/theme/colors';
+import { colors, fonts } from '@/theme/colors';
+
+/** Keep the splash visible until the JetBrains Mono faces are registered —
+ *  rendering before that would flash the system font, then swap. */
+SplashScreen.preventAutoHideAsync().catch((err) =>
+  console.warn('[SplashScreen] preventAutoHideAsync failed:', err),
+);
 
 /** The native root view background defaults to WHITE (#ffffff) — it peeks
  *  through during native stack transitions as a white flash. app.json
@@ -34,6 +50,28 @@ const oledTheme = {
 };
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    JetBrainsMono_400Regular,
+    JetBrainsMono_400Regular_Italic,
+    JetBrainsMono_500Medium,
+    JetBrainsMono_600SemiBold,
+    JetBrainsMono_700Bold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync().catch((err) =>
+        console.warn('[SplashScreen] hideAsync failed:', err),
+      );
+    }
+  }, [fontsLoaded, fontError]);
+
+  // Render nothing until the fonts are ready (splash stays up). On font
+  // error, render anyway — system font fallback beats a stuck splash.
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <ThemeProvider value={oledTheme}>
       <GestureHandlerRootView
@@ -43,7 +81,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: colors.background },
             headerTintColor: colors.textPrimary,
-            headerTitleStyle: { color: colors.textPrimary },
+            headerTitleStyle: { color: colors.textPrimary, fontFamily: fonts.jbSemibold },
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.background },
             animation: 'fade',

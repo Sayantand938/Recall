@@ -38,7 +38,7 @@ export function LabeledInput({
         autoFocus={autoFocus}
         autoCorrect={false}
         textAlignVertical={multiline ? 'top' : 'center'}
-        className={`rounded-button border border-border bg-surface px-3 text-base text-text-primary ${
+        className={`rounded-button border border-border bg-surface px-3 text-base font-jb-regular text-text-primary ${
           multiline ? 'min-h-24 py-3' : 'min-h-11'
         }`}
       />

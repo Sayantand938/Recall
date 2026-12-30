@@ -30,8 +30,8 @@ export function StatCard({
       <AppText
         className={
           showHighlight
-            ? 'text-2xl font-bold text-text-primary'
-            : 'text-2xl font-semibold text-text-secondary'
+            ? 'text-2xl font-jb-bold text-text-primary'
+            : 'text-2xl font-jb-semibold text-text-secondary'
         }
         style={{ fontVariant: ['tabular-nums'] }}
       >

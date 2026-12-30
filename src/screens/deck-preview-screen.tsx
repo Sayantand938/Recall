@@ -149,7 +149,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
             onPress={requestDelete}
             className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-elevated">
             <Ionicons name="trash" size={20} color={colors.textPrimary} />
-            <AppText variant="body" className="font-semibold">Delete</AppText>
+            <AppText variant="body" className="font-jb-semibold">Delete</AppText>
           </Pressable>
         </View>
       ) : null}

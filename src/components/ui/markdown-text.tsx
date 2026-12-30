@@ -3,7 +3,7 @@ import Markdown, { MarkdownIt } from 'react-native-markdown-display';
 
 import { CsvTable } from './csv-table';
 import { MathWebView } from './math-web-view';
-import { colors, radius } from '@/theme/colors';
+import { colors, fonts, radius } from '@/theme/colors';
 import { mathPlugin } from '@/utils/math-plugin';
 
 const markdownIt = MarkdownIt({ typographer: true });
@@ -70,22 +70,23 @@ export function MarkdownText({ children, small = false }: MarkdownTextProps) {
           },
         }}
       style={{
-        body: { color: colors.textPrimary, fontSize: bodySize, lineHeight: bodyLeading },
-        paragraph: { color: colors.textPrimary, fontSize: bodySize, lineHeight: bodyLeading },
-        heading1: { color: colors.textPrimary, fontSize: 24, fontWeight: '700', lineHeight: 32 },
-        heading2: { color: colors.textPrimary, fontSize: 20, fontWeight: '700', lineHeight: 28 },
-        heading3: { color: colors.textPrimary, fontSize: 17, fontWeight: '700', lineHeight: 24 },
-        heading4: { color: colors.textPrimary, fontSize: bodySize, fontWeight: '700', lineHeight: bodyLeading },
-        heading5: { color: colors.textPrimary, fontSize: bodySize, fontWeight: '700', lineHeight: bodyLeading },
-        heading6: { color: colors.textPrimary, fontSize: bodySize, fontWeight: '700', lineHeight: bodyLeading },
-        strong: { color: colors.textPrimary, fontWeight: '700' },
-        em: { color: colors.textPrimary, fontStyle: 'italic' },
-        link: { color: colors.textSecondary, textDecorationLine: 'underline' },
+        body: { color: colors.textPrimary, fontSize: bodySize, lineHeight: bodyLeading, fontFamily: fonts.jbRegular },
+        paragraph: { color: colors.textPrimary, fontSize: bodySize, lineHeight: bodyLeading, fontFamily: fonts.jbRegular },
+        heading1: { color: colors.textPrimary, fontSize: 24, fontFamily: fonts.jbBold, lineHeight: 32 },
+        heading2: { color: colors.textPrimary, fontSize: 20, fontFamily: fonts.jbBold, lineHeight: 28 },
+        heading3: { color: colors.textPrimary, fontSize: 17, fontFamily: fonts.jbBold, lineHeight: 24 },
+        heading4: { color: colors.textPrimary, fontSize: bodySize, fontFamily: fonts.jbBold, lineHeight: bodyLeading },
+        heading5: { color: colors.textPrimary, fontSize: bodySize, fontFamily: fonts.jbBold, lineHeight: bodyLeading },
+        heading6: { color: colors.textPrimary, fontSize: bodySize, fontFamily: fonts.jbBold, lineHeight: bodyLeading },
+        strong: { color: colors.textPrimary, fontFamily: fonts.jbBold },
+        em: { color: colors.textPrimary, fontFamily: fonts.jbRegularItalic },
+        link: { color: colors.textSecondary, textDecorationLine: 'underline', fontFamily: fonts.jbRegular },
         code_inline: {
           backgroundColor: colors.surfaceElevated,
           color: colors.textPrimary,
           borderRadius: Number.parseInt(radius.chip, 10),
           paddingHorizontal: 4,
+          fontFamily: fonts.jbRegular,
         },
         code_block: {
           backgroundColor: colors.surface,
@@ -94,6 +95,7 @@ export function MarkdownText({ children, small = false }: MarkdownTextProps) {
           borderColor: colors.border,
           borderRadius: Number.parseInt(radius.widget, 10),
           padding: 12,
+          fontFamily: fonts.jbRegular,
         },
         fence: {
           backgroundColor: colors.surface,
@@ -102,6 +104,7 @@ export function MarkdownText({ children, small = false }: MarkdownTextProps) {
           borderColor: colors.border,
           borderRadius: Number.parseInt(radius.widget, 10),
           padding: 12,
+          fontFamily: fonts.jbRegular,
         },
         blockquote: {
           backgroundColor: colors.surface,

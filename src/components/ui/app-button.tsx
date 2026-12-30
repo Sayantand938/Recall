@@ -44,7 +44,7 @@ export function AppButton({
       className={`min-h-11 items-center justify-center rounded-button px-4 py-3 ${variantClasses[variant]} ${disabled ? 'opacity-40' : ''} ${className ?? ''}`}>
       <View className="flex-row items-center gap-2">
         {icon}
-        <Text className={`text-sm font-semibold ${labelClasses[variant]}`}>{label}</Text>
+        <Text className={`text-sm font-jb-semibold ${labelClasses[variant]}`}>{label}</Text>
       </View>
     </Pressable>
   );
