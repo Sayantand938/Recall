@@ -133,7 +133,7 @@ export function registerStatsCommands(program: Command): void {
         }
         const notes = db
           .prepare(
-            `SELECT id, deck_id, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at, deleted_at
+            `SELECT id, deck_id, subject, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at, deleted_at
              FROM notes WHERE deck_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, rowid ASC`,
           )
           .all(deck.id) as NoteRow[];

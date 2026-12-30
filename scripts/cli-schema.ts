@@ -1,11 +1,37 @@
 /**
  * cli-schema — SQLite schema SQL and migrations for the Recall CLI.
  *
- * Copied from src/data/database.ts — keep in sync with the app (schema v5,
- * UUID v7 IDs for all new rows).
+ * Copied from src/data/database.ts + src/data/database-schema.ts — keep in
+ * sync with the app (schema v7, UUID v7 IDs for all new rows).
  */
 
-export const SCHEMA_VERSION = 5;
+/** Fixed subject list — keep in sync with src/data/subjects.ts. */
+export const SUBJECTS = [
+  'MATH',
+  'ENGLISH',
+  'BENGALI',
+  'COMPUTER',
+  'CURRENT AFFAIRS',
+  'STATIC GK',
+  'HISTORY',
+  'GEOGRAPHY',
+  'BIOLOGY',
+  'PHYSICS',
+  'CHEMISTRY',
+  'ECONOMY',
+  'POLITY',
+] as const;
+
+export type Subject = (typeof SUBJECTS)[number];
+
+/** Subject assigned when none is specified (also the DB column default). */
+export const DEFAULT_SUBJECT: Subject = 'STATIC GK';
+
+export function isValidSubject(value: string): value is Subject {
+  return (SUBJECTS as readonly string[]).includes(value);
+}
+
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS decks (
@@ -19,6 +45,7 @@ CREATE TABLE IF NOT EXISTS decks (
 CREATE TABLE IF NOT EXISTS notes (
   id TEXT PRIMARY KEY NOT NULL,
   deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL DEFAULT '${DEFAULT_SUBJECT}',
   question TEXT NOT NULL DEFAULT '',
   option_1 TEXT NOT NULL DEFAULT '',
   option_2 TEXT NOT NULL DEFAULT '',
@@ -93,6 +120,11 @@ CREATE TABLE IF NOT EXISTS daily_counts (
   new_count INTEGER NOT NULL DEFAULT 0,
   review_count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (date, deck_id)
+);
+CREATE TABLE IF NOT EXISTS sync_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notes_deck_created ON notes (deck_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_cards_deck_due ON cards (deck_id, due);
@@ -172,4 +204,19 @@ CREATE TABLE IF NOT EXISTS daily_counts (
 );
 INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('daily_new_limit', '20', 0);
 INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('daily_review_limit', '200', 0);
+`;
+
+/** Migration from schema v5 to v6: adds the sync_state table. */
+export const MIGRATION_V5_TO_V6 = `
+CREATE TABLE IF NOT EXISTS sync_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;
+
+/** Migration from schema v6 to v7: adds the subject column to notes.
+ *  Existing rows are backfilled with the default subject. */
+export const MIGRATION_V6_TO_V7 = `
+ALTER TABLE notes ADD COLUMN subject TEXT NOT NULL DEFAULT '${DEFAULT_SUBJECT}';
 `;

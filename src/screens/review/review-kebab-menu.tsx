@@ -19,10 +19,14 @@ export type ReviewKebabMenuProps = {
   onOpenFlagPicker: () => void;
   onCloseFlagPicker: () => void;
   onFlagChange: (flag: number) => void;
+  onOpenCardInfo: () => void;
+  onEditNote: () => void;
+  onDeleteNote: () => void;
 };
 
-/** Kebab menu (undo / suspend / bury / flag) plus the flag picker overlay.
- *  Both close on outside tap via a full-screen backdrop Pressable sibling. */
+/** Kebab menu (undo / suspend / bury / flag / card info / edit / delete)
+ *  plus the flag picker overlay. Both close on outside tap via a
+ *  full-screen backdrop Pressable sibling. */
 export function ReviewKebabMenu({
   menuOpen,
   flagPickerOpen,
@@ -38,6 +42,9 @@ export function ReviewKebabMenu({
   onOpenFlagPicker,
   onCloseFlagPicker,
   onFlagChange,
+  onOpenCardInfo,
+  onEditNote,
+  onDeleteNote,
 }: ReviewKebabMenuProps) {
   return (
     <>
@@ -94,6 +101,24 @@ export function ReviewKebabMenu({
                   onPress={onOpenFlagPicker}
                   className="px-4 py-3 active:opacity-70">
                   <AppText variant="small">Set flag</AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={onOpenCardInfo}
+                  className="px-4 py-3 active:opacity-70">
+                  <AppText variant="small">Card info</AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={onEditNote}
+                  className="px-4 py-3 active:opacity-70">
+                  <AppText variant="small">Edit note</AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="menuitem"
+                  onPress={onDeleteNote}
+                  className="px-4 py-3 active:opacity-70">
+                  <AppText variant="small">Delete note</AppText>
                 </Pressable>
               </>
             ) : null}

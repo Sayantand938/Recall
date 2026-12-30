@@ -8,6 +8,7 @@ import { FlagIcon, type CardFlag } from '@/components/ui/card-flag-picker';
 import { NoteCardView } from '@/components/ui/note-card';
 import { SearchBar } from '@/components/ui/search-bar';
 import type { Note } from '@/data/notes-repository';
+import { SUBJECTS, type Subject } from '@/data/subjects';
 import { useDeckNotes } from '@/hooks/use-notes';
 import { useDeckStore } from '@/store/deck-store';
 import { useReviewStore } from '@/store/review-store';
@@ -24,6 +25,11 @@ const FLAG_FILTERS: { flag: CardFlag | null; label: string }[] = [
   { flag: 5, label: 'Pink' },
   { flag: 6, label: 'Turquoise' },
   { flag: 7, label: 'Purple' },
+];
+
+const SUBJECT_FILTERS: { subject: Subject | null; label: string }[] = [
+  { subject: null, label: 'All' },
+  ...SUBJECTS.map((subject) => ({ subject, label: subject })),
 ];
 
 /** Card flags for the given notes, keyed by note id, reloaded on focus so
@@ -67,21 +73,24 @@ function useNoteFlags(notes: Note[]) {
   return { flagsByNoteId, loaded, error };
 }
 
-/** Browse screen for one deck: search bar + flag filter bar + tappable note
- *  cards. Tapping a card opens the note preview. Notes and flags reload on
- *  focus, so add/edit/delete/flag elsewhere is reflected here automatically.
- *  Flag filtering is client-side: flags load once per focus, then the list
- *  filters in memory (single active flag, or All = no flag filter). */
+/** Browse screen for one deck: search bar + subject/flag filter bars +
+ *  tappable note cards. Tapping a card opens the read-only card preview;
+ *  long-pressing a card opens the note preview (edit/delete) as the secondary
+ *  action. Notes and flags reload on focus, so changes elsewhere are reflected
+ *  here automatically. Filtering is client-side (single active subject/flag,
+ *  or All = no filter for that dimension). */
 export function BrowseScreen({ deckId }: { deckId: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
   const { notes, loading } = useDeckNotes(deckId);
   const { flagsByNoteId, loaded: flagsLoaded, error: flagsError } = useNoteFlags(notes);
   const [query, setQuery] = useState('');
   const [flagFilter, setFlagFilter] = useState<CardFlag | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState<Subject | null>(null);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return notes.filter((note) => {
+      if (subjectFilter !== null && note.subject !== subjectFilter) return false;
       if (flagFilter !== null && (flagsByNoteId[note.id] ?? 0) !== flagFilter) return false;
       if (needle.length === 0) return true;
       return [note.question, ...note.options, note.explanation, String(note.answer)]
@@ -89,13 +98,20 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
         .toLowerCase()
         .includes(needle);
     });
-  }, [notes, query, flagFilter, flagsByNoteId]);
+  }, [notes, query, subjectFilter, flagFilter, flagsByNoteId]);
 
   /** Tapping the active chip clears the filter back to All; tapping another
    *  chip switches to it — only one flag filter is ever active. */
   const toggleFlagFilter = useCallback((flag: CardFlag | null) => {
     setFlagFilter((current) => (current === flag ? null : flag));
   }, []);
+
+  const openCardPreview = useCallback(
+    (noteId: string) => {
+      router.push({ pathname: '/deck/[id]/preview/[noteId]', params: { id: deckId, noteId } });
+    },
+    [deckId],
+  );
 
   const openNote = useCallback(
     (noteId: string) => {
@@ -104,7 +120,8 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
     [deckId],
   );
 
-  const filtersActive = query.trim().length > 0 || flagFilter !== null;
+  const filtersActive =
+    query.trim().length > 0 || flagFilter !== null || subjectFilter !== null;
   const listLoading = loading || (flagFilter !== null && !flagsLoaded);
 
   return (
@@ -118,6 +135,38 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
           {deck ? <AppText variant="subtitle">{deck.name}</AppText> : null}
 
           <SearchBar value={query} onChangeText={setQuery} placeholder="Search notes" />
+
+          {notes.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2">
+              {SUBJECT_FILTERS.map(({ subject, label }) => {
+                const isSelected = subjectFilter === subject;
+                return (
+                  <Pressable
+                    key={subject ?? 'all'}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      subject === null
+                        ? 'Show all subjects'
+                        : `Filter by ${label.toLowerCase()} subject`
+                    }
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => setSubjectFilter(subject)}
+                    className={`min-h-11 min-w-11 items-center justify-center rounded-chip border px-3 active:opacity-70 ${
+                      isSelected ? 'border-primary bg-primary' : 'border-border bg-surface'
+                    }`}>
+                    <AppText
+                      variant="small"
+                      className={isSelected ? 'text-on-primary' : 'text-text-muted'}>
+                      {label}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
 
           {notes.length > 0 ? (
             <ScrollView
@@ -153,13 +202,37 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
           ) : filtered.length > 0 ? (
             <View className="gap-4">
               {filtered.map((note) => (
-                <NoteCardView key={note.id} note={note} onPress={() => openNote(note.id)} />
+                <Pressable
+                  key={note.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${note.subject}: ${note.question}`}
+                  accessibilityHint="Opens the card preview. Long press opens the note."
+                  onPress={() => openCardPreview(note.id)}
+                  onLongPress={() => openNote(note.id)}
+                  className="rounded-card active:opacity-70">
+                  {/* pointerEvents="none" keeps NoteCardView's own Pressable
+                      from winning the touch responder, so this outer
+                      Pressable owns both gestures: tap = card preview,
+                      long press = note preview. The wrapper also hides the
+                      inner Pressable from screen readers (no duplicate
+                      stop) — this Pressable is the accessible element. */}
+                  <View
+                    pointerEvents="none"
+                    importantForAccessibility="no-hide-descendants"
+                    accessibilityElementsHidden
+                    className="gap-2">
+                    <View className="self-start rounded-chip border border-border px-2 py-0.5">
+                      <AppText variant="label">{note.subject}</AppText>
+                    </View>
+                    <NoteCardView note={note} onPress={() => openCardPreview(note.id)} />
+                  </View>
+                </Pressable>
               ))}
             </View>
           ) : (
             <AppText variant="muted">
               {filtersActive
-                ? 'No notes match the current search and flag filter.'
+                ? 'No notes match the current search and filters.'
                 : 'No notes in this deck yet. Use + on the deck preview to add one.'}
             </AppText>
           )}

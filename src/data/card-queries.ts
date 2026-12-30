@@ -35,6 +35,7 @@ export type ReviewRow = {
   card_updated_at: number;
   note_id: string;
   note_deck_id: string;
+  note_subject: string;
   note_question: string;
   note_option_1: string;
   note_option_2: string;
@@ -72,6 +73,7 @@ export function reviewCardFromRow(row: ReviewRow): ReviewCard {
     note: noteFromRow({
       id: row.note_id,
       deck_id: row.note_deck_id,
+      subject: row.note_subject,
       question: row.note_question,
       option_1: row.note_option_1,
       option_2: row.note_option_2,
@@ -95,7 +97,8 @@ SELECT
   c.last_review AS card_last_review, c.suspended AS card_suspended,
   c.flags AS card_flags, c.buried_until AS card_buried_until, c.usn AS card_usn,
   c.created_at AS card_created_at, c.updated_at AS card_updated_at,
-  n.id AS note_id, n.deck_id AS note_deck_id, n.question AS note_question,
+  n.id AS note_id, n.deck_id AS note_deck_id, n.subject AS note_subject,
+  n.question AS note_question,
   n.option_1 AS note_option_1, n.option_2 AS note_option_2,
   n.option_3 AS note_option_3, n.option_4 AS note_option_4,
   n.answer AS note_answer, n.explanation AS note_explanation,

@@ -12,6 +12,7 @@ import {
   withDb,
   type NoteRow,
 } from './cli-db';
+import { DEFAULT_SUBJECT, isValidSubject, SUBJECTS } from './cli-schema';
 import { tsv } from './cli-output';
 
 export function registerNoteCommands(program: Command): void {
@@ -27,6 +28,7 @@ export function registerNoteCommands(program: Command): void {
     .requiredOption('--answer <1-4>', 'index of the correct option (1-4)')
     .option('--explanation <e>', 'explanation shown after review', '')
     .option('--tags <t1,t2>', 'comma-separated tag names')
+    .option('--subject <name>', `subject, one of: ${SUBJECTS.join(', ')}`, DEFAULT_SUBJECT)
     .action((opts: {
       deck: string;
       question: string;
@@ -34,9 +36,16 @@ export function registerNoteCommands(program: Command): void {
       answer: string;
       explanation: string;
       tags?: string;
+      subject: string;
     }) => {
       withDb(dbPath(), (db) => {
         const deck = resolveDeck(db, opts.deck);
+        const subject = opts.subject.trim();
+        if (!isValidSubject(subject)) {
+          throw new Error(
+            `Invalid subject "${opts.subject}" — must be one of: ${SUBJECTS.join(', ')}`,
+          );
+        }
         const question = opts.question.trim();
         if (!question) throw new Error('Question must not be empty');
         const options = opts.options.split(',').map((o) => o.trim());
@@ -53,11 +62,12 @@ export function registerNoteCommands(program: Command): void {
         const now = Date.now();
         const txn = db.transaction(() => {
           db.prepare(
-            `INSERT INTO notes (id, deck_id, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO notes (id, deck_id, subject, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             noteId,
             deck.id,
+            subject,
             question,
             options[0],
             options[1],
@@ -100,6 +110,7 @@ export function registerNoteCommands(program: Command): void {
         console.log(`note_id: ${noteId}`);
         console.log(`card_id: ${cardId}`);
         console.log(`deck_id: ${deck.id}`);
+        console.log(`subject: ${subject}`);
       });
     });
 
@@ -113,7 +124,7 @@ export function registerNoteCommands(program: Command): void {
       withDb(dbPath(), (db) => {
         const deck = resolveDeck(db, opts.deck);
         const base = `
-          SELECT n.id, n.question, n.option_1, n.option_2, n.option_3, n.option_4, n.answer
+          SELECT n.id, n.subject, n.question, n.option_1, n.option_2, n.option_3, n.option_4, n.answer
           FROM notes n
           `;
         let rows: NoteRow[];
@@ -137,11 +148,12 @@ export function registerNoteCommands(program: Command): void {
             .all(deck.id) as NoteRow[];
         }
         const out: (string | number)[][] = [
-          ['id', 'question', 'option_1', 'option_2', 'option_3', 'option_4', 'answer', 'tags'],
+          ['id', 'subject', 'question', 'option_1', 'option_2', 'option_3', 'option_4', 'answer', 'tags'],
         ];
         for (const row of rows) {
           out.push([
             row.id,
+            row.subject,
             row.question,
             row.option_1,
             row.option_2,

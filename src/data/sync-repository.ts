@@ -95,7 +95,10 @@ export interface SyncRepository {
 }
 
 /** Per-table sync metadata: column list, primary key, and which of the
- *  usn/updated_at/deleted_at columns the table actually has. */
+ *  usn/updated_at/deleted_at columns the table actually has.
+ *  `columnDefaults` provides fallback values for columns added in later
+ *  schema versions — incoming changesets from older app versions won't
+ *  have these columns, and we fill them in rather than rejecting the row. */
 type SyncTableSpec = {
   table: string;
   columns: readonly string[];
@@ -103,6 +106,7 @@ type SyncTableSpec = {
   hasUsn: boolean;
   hasUpdatedAt: boolean;
   hasDeletedAt: boolean;
+  columnDefaults?: Readonly<Record<string, unknown>>;
   rowIdFromData: (data: Record<string, unknown>) => string;
   pkFromRowId: (rowId: string) => SQLiteBindValue[];
 };
@@ -130,6 +134,7 @@ const TABLE_SPECS: Record<string, SyncTableSpec> = {
     columns: [
       'id',
       'deck_id',
+      'subject',
       'question',
       'option_1',
       'option_2',
@@ -146,6 +151,8 @@ const TABLE_SPECS: Record<string, SyncTableSpec> = {
     hasUsn: true,
     hasUpdatedAt: true,
     hasDeletedAt: true,
+    // Pre-v7 changesets lack subject — default rather than reject.
+    columnDefaults: { subject: 'STATIC GK' },
     rowIdFromData: singlePkRowId('id'),
     pkFromRowId: singlePkFromRowId,
   },
@@ -341,6 +348,17 @@ async function applyRow(
   }
 
   const localDbRow = await fetchLocalRow(db, spec, row.rowId);
+
+  // Fill in defaults for columns added in later schema versions — older
+  // changesets won't have them, and we'd otherwise reject the entire row.
+  if (spec.columnDefaults) {
+    for (const [column, defaultValue] of Object.entries(spec.columnDefaults)) {
+      if (!(column in row.data)) {
+        row.data[column] = defaultValue;
+      }
+    }
+  }
+
   const isFullRow = spec.columns.every((column) => column in row.data);
 
   // Tombstone-only row (data carries just deleted_at, e.g. a row already

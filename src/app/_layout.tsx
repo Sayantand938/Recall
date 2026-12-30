@@ -4,14 +4,17 @@ import '@/global.css';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { colors } from '@/theme/colors';
 
 export default function RootLayout() {
   return (
-    <ThemeProvider value={DarkTheme}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <StatusBar style="light" />
+    <KeyboardProvider>
+      <ThemeProvider value={DarkTheme}>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <StatusBar style="light" />
+          <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
@@ -41,12 +44,16 @@ export default function RootLayout() {
         <Stack.Screen name="deck/[id]/browse" options={{ title: 'Browse notes' }} />
         <Stack.Screen name="deck/[id]/note/[noteId]" options={{ title: 'Note preview' }} />
         <Stack.Screen name="deck/[id]/note/[noteId]/history" options={{ title: 'Review history' }} />
+        <Stack.Screen name="deck/[id]/preview/[noteId]" options={{ title: 'Card preview' }} />
         <Stack.Screen name="deck/[id]/review" options={{ title: 'Review' }} />
+        <Stack.Screen name="congratulations" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="statistics" options={{ title: 'Statistics' }} />
         <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
-      </GestureHandlerRootView>
-    </ThemeProvider>
+          </KeyboardAvoidingView>
+        </GestureHandlerRootView>
+      </ThemeProvider>
+    </KeyboardProvider>
   );
 }

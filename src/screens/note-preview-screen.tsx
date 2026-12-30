@@ -101,6 +101,10 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
           <AppText variant="muted">Loading stub note…</AppText>
         ) : note ? (
           <>
+            <View className="self-start rounded-chip border border-border px-2 py-0.5">
+              <AppText variant="label">{note.subject}</AppText>
+            </View>
+
             <PreviewWidget title="Question">
               <MarkdownText>{note.question}</MarkdownText>
             </PreviewWidget>

@@ -2,14 +2,16 @@ import { getDatabase } from './database';
 import { insertCardForNote } from './card-repository';
 import { createId } from './ids';
 import { NOTE_COLUMNS, noteFromRow, type NoteRow } from './note-row';
+import type { Subject } from './subjects';
 import { tagsRepository } from './tags-repository';
 
-/** Note schema: Question, Option 1–4, Answer (integer 1–4), Explanation.
+/** Note schema: Subject, Question, Option 1–4, Answer (integer 1–4), Explanation.
  *  Each note gets exactly one FSRS card, generated on insert.
  *  Notetype is fixed: 'mcq' (multiple choice question). */
 export type Note = {
   id: string;
   deckId: string;
+  subject: Subject;
   question: string;
   options: [string, string, string, string];
   answer: number;
@@ -18,6 +20,7 @@ export type Note = {
   csum: number;
 };
 
+/** `subject` is required for new notes (flows from Note via Omit). */
 export type NewNote = Omit<Note, 'id' | 'csum'> & { tags?: string[] };
 
 /** Async repository interface — mirrors real DB calls, so callers `await`. */
@@ -125,9 +128,10 @@ class SQLiteNotesRepository implements NotesRepository {
         );
       }
       await db.runAsync(
-        'INSERT INTO notes (id, deck_id, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO notes (id, deck_id, subject, question, option_1, option_2, option_3, option_4, answer, explanation, csum, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         saved.id,
         saved.deckId,
+        saved.subject,
         saved.question,
         saved.options[0],
         saved.options[1],
@@ -160,8 +164,9 @@ class SQLiteNotesRepository implements NotesRepository {
         );
       }
       await db.runAsync(
-        'UPDATE notes SET deck_id = ?, question = ?, option_1 = ?, option_2 = ?, option_3 = ?, option_4 = ?, answer = ?, explanation = ?, csum = ?, updated_at = ? WHERE id = ?',
+        'UPDATE notes SET deck_id = ?, subject = ?, question = ?, option_1 = ?, option_2 = ?, option_3 = ?, option_4 = ?, answer = ?, explanation = ?, csum = ?, updated_at = ? WHERE id = ?',
         noteData.deckId,
+        noteData.subject,
         noteData.question,
         noteData.options[0],
         noteData.options[1],

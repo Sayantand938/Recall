@@ -6,9 +6,12 @@ import Animated from 'react-native-reanimated';
 import { router } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
+import { CardInfoDialog } from '@/components/ui/card-info-dialog';
+import { ConfirmBottomSheet } from '@/components/ui/confirm-bottom-sheet';
 import { Rating, type ReviewMode } from '@/data/card-repository';
 import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
+import { useNoteStore } from '@/store/note-store';
 import { useReviewStore } from '@/store/review-store';
 
 import { ReviewCardContent } from './review/review-card-content';
@@ -27,7 +30,9 @@ import { useReviewKeyboard } from './review/use-review-keyboard';
  *  reschedules via FSRS with fuzz, logs to revlog with duration,
  *  and reveals the explanation. Swipe left (touch) or Space (web/desktop)
  *  advances to the next card. The kebab menu offers Undo rating,
- *  Suspend/Unsuspend, and card flag selection. Composition root — the
+ *  Suspend/Unsuspend, card flag selection, Card info (FSRS state),
+ *  Edit note, and Delete note. Finishing the queue navigates to the
+ *  congratulations screen with the session stats. Composition root — the
  *  header, card body, overlays, keyboard, and gestures live in ./review/. */
 export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: ReviewMode }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
@@ -38,9 +43,15 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
   const [undoCount, setUndoCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [flagPickerOpen, setFlagPickerOpen] = useState(false);
+  const [cardInfoOpen, setCardInfoOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [finished, setFinished] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const cardShownAtRef = useRef<number>(0);
+  /** Per-card session record keyed by card id, so an undo that removes the
+   *  answer also removes its stats — the congratulations summary is always
+   *  computed from what currently stands. */
+  const sessionRef = useRef<Map<string, { passed: boolean; durationMs: number }>>(new Map());
 
   const reportError = useCallback((message: string) => {
     setErrorMessage(message);
@@ -75,11 +86,27 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
       if (finished || queue.length === 0) return;
       if (from >= queue.length - 1) {
         setFinished(true);
+        const entries = [...sessionRef.current.values()];
+        if (entries.length > 0) {
+          const reviewed = entries.length;
+          const passed = entries.filter((entry) => entry.passed).length;
+          const totalDurationMs = entries.reduce((sum, entry) => sum + entry.durationMs, 0);
+          router.push({
+            pathname: '/congratulations',
+            params: {
+              deckId,
+              reviewed: String(reviewed),
+              passed: String(passed),
+              failed: String(reviewed - passed),
+              totalDurationMs: String(totalDurationMs),
+            },
+          });
+        }
         return;
       }
       setIndex(from + 1);
     },
-    [finished, queue.length],
+    [finished, queue.length, deckId],
   );
 
   const goNext = useCallback(() => {
@@ -108,6 +135,10 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
           : previous,
       );
       const rating = optionNumber === currentNote.answer ? Rating.Good : Rating.Again;
+      sessionRef.current.set(currentCard.id, {
+        passed: rating === Rating.Good,
+        durationMs,
+      });
       const reviewedAt = new Date();
       try {
         await enqueueMutation(async () => {
@@ -134,6 +165,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     const last = history[history.length - 1];
     setHistory((prev) => prev.slice(0, -1));
     setUndoCount((prev) => Math.max(0, prev - 1));
+    sessionRef.current.delete(last.card.id);
     setAnswers((prev) => {
       const next = { ...prev };
       delete next[last.card.id];
@@ -154,6 +186,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     const entries = [...history].reverse();
     setHistory([]);
     setUndoCount(0);
+    for (const entry of entries) sessionRef.current.delete(entry.card.id);
     setAnswers((prev) => {
       const next = { ...prev };
       for (const entry of entries) delete next[entry.card.id];
@@ -240,9 +273,46 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     setFlagPickerOpen(true);
   }, [currentCard]);
 
+  const openCardInfo = useCallback(() => {
+    if (!currentCard) return;
+    setMenuOpen(false);
+    setCardInfoOpen(true);
+  }, [currentCard]);
+
+  const handleEditNote = useCallback(() => {
+    if (!currentNote) return;
+    setMenuOpen(false);
+    router.push({
+      pathname: '/deck/[id]/edit-note',
+      params: { id: deckId, noteId: currentNote.id },
+    });
+  }, [currentNote, deckId]);
+
+  const requestDeleteNote = useCallback(() => {
+    if (!currentNote) return;
+    setMenuOpen(false);
+    setDeleteConfirmOpen(true);
+  }, [currentNote]);
+
+  const handleDeleteNote = useCallback(async () => {
+    if (!currentNote) return;
+    const noteId = currentNote.id;
+    setDeleteConfirmOpen(false);
+    try {
+      // remove() soft-deletes the note's cards with tombstones, so no
+      // separate card cleanup is needed.
+      await useNoteStore.getState().remove(noteId);
+      router.back();
+    } catch {
+      reportError('Could not delete the note. Please try again.');
+    }
+  }, [currentNote, reportError]);
+
   const closeOverlays = useCallback(() => {
     setMenuOpen(false);
     setFlagPickerOpen(false);
+    setCardInfoOpen(false);
+    setDeleteConfirmOpen(false);
   }, []);
 
   useReviewKeyboard({
@@ -339,6 +409,25 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
         onOpenFlagPicker={openFlagPicker}
         onCloseFlagPicker={() => setFlagPickerOpen(false)}
         onFlagChange={handleFlagChange}
+        onOpenCardInfo={openCardInfo}
+        onEditNote={handleEditNote}
+        onDeleteNote={requestDeleteNote}
+      />
+
+      <CardInfoDialog
+        visible={cardInfoOpen}
+        card={currentCard}
+        onClose={() => setCardInfoOpen(false)}
+      />
+
+      <ConfirmBottomSheet
+        visible={deleteConfirmOpen}
+        title="Delete note?"
+        message="This note and its card will be removed, and the review session will end."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={handleDeleteNote}
+        onCancel={() => setDeleteConfirmOpen(false)}
       />
     </SafeAreaView>
   );

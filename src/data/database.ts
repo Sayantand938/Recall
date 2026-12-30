@@ -5,13 +5,14 @@ import {
   MIGRATION_V1_TO_V2,
   MIGRATION_V2_TO_V3,
   MIGRATION_V5_TO_V6,
+  MIGRATION_V6_TO_V7,
   SCHEMA_SQL,
 } from './database-schema';
 import { createId } from './ids';
 import { seedDecks } from './seed-decks';
 
 const DATABASE_NAME = 'recall.db';
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /** One shared local database. Screens never touch this directly — all
  *  access goes through the repository interfaces. */
@@ -78,6 +79,7 @@ async function initialise(): Promise<SQLiteDatabase> {
       if (version < 4) await migrateV3ToV4(db);
       if (version < 5) await migrateV4ToV5(db);
       if (version < 6) await db.execAsync(MIGRATION_V5_TO_V6);
+      if (version < 7) await db.execAsync(MIGRATION_V6_TO_V7);
     }
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   });

@@ -12,6 +12,8 @@ import {
   MIGRATION_V1_TO_V2,
   MIGRATION_V2_TO_V3,
   MIGRATION_V3_TO_V5,
+  MIGRATION_V5_TO_V6,
+  MIGRATION_V6_TO_V7,
   SCHEMA_SQL,
   SCHEMA_VERSION,
 } from './cli-schema';
@@ -49,6 +51,7 @@ export type CardRow = {
 export type NoteRow = {
   id: string;
   deck_id: string;
+  subject: string;
   question: string;
   option_1: string;
   option_2: string;
@@ -102,6 +105,8 @@ export function openDb(dbPath: string): Db {
       if (version < 2) db.exec(MIGRATION_V1_TO_V2);
       if (version < 3) db.exec(MIGRATION_V2_TO_V3);
       if (version < 5) db.exec(MIGRATION_V3_TO_V5);
+      if (version < 6) db.exec(MIGRATION_V5_TO_V6);
+      if (version < 7) db.exec(MIGRATION_V6_TO_V7);
     }
     db.pragma(`user_version = ${SCHEMA_VERSION}`);
   });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -7,6 +7,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { LabeledInput } from '@/components/ui/labeled-input';
 import type { Note } from '@/data/notes-repository';
+import { DEFAULT_SUBJECT, SUBJECTS, type Subject } from '@/data/subjects';
 import { useNoteStore } from '@/store/note-store';
 
 const optionLabels = ['Option 1', 'Option 2', 'Option 3', 'Option 4'] as const;
@@ -24,9 +25,10 @@ type NoteFormProps = {
 };
 
 /** Shared note form for BOTH add-note and edit-note: with no `note` it
- *  creates one; with one it edits it in place. Note schema: Question,
+ *  creates one; with one it edits it in place. Note schema: Subject, Question,
  *  Option 1–4, Answer (integer 1–4), Explanation. In-session stub storage. */
 function NoteForm({ deckId, note }: NoteFormProps) {
+  const [subject, setSubject] = useState<Subject>(note?.subject ?? DEFAULT_SUBJECT);
   const [question, setQuestion] = useState(note?.question ?? '');
   const [options, setOptions] = useState<string[]>(note?.options ?? ['', '', '', '']);
   const [answerText, setAnswerText] = useState(note ? String(note.answer) : '');
@@ -53,6 +55,7 @@ function NoteForm({ deckId, note }: NoteFormProps) {
     ];
     const draft = {
       deckId,
+      subject,
       question: question.trim(),
       options: tuple,
       answer,
@@ -81,6 +84,35 @@ function NoteForm({ deckId, note }: NoteFormProps) {
           contentContainerClassName="gap-4 px-5 pb-10 pt-6">
           <AppText variant="small">Markdown is supported in the text fields below.</AppText>
           <AppText variant="muted">Saved notes get an FSRS card automatically.</AppText>
+
+          <View className="gap-2">
+            <AppText variant="label">Subject</AppText>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2">
+              {SUBJECTS.map((subjectOption) => {
+                const isSelected = subject === subjectOption;
+                return (
+                  <Pressable
+                    key={subjectOption}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${subjectOption.toLowerCase()} subject`}
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => setSubject(subjectOption)}
+                    className={`min-h-11 min-w-11 items-center justify-center rounded-chip border px-3 active:opacity-70 ${
+                      isSelected ? 'border-primary bg-primary' : 'border-border bg-surface'
+                    }`}>
+                    <AppText
+                      variant="small"
+                      className={isSelected ? 'text-on-primary' : 'text-text-muted'}>
+                      {subjectOption}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
 
           <LabeledInput
             label="Question"

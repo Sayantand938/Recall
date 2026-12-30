@@ -12,6 +12,8 @@
  * across sync even after the row itself is purged.
  */
 
+import { DEFAULT_SUBJECT } from './subjects';
+
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS decks (
   id TEXT PRIMARY KEY NOT NULL,
@@ -24,6 +26,7 @@ CREATE TABLE IF NOT EXISTS decks (
 CREATE TABLE IF NOT EXISTS notes (
   id TEXT PRIMARY KEY NOT NULL,
   deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL DEFAULT '${DEFAULT_SUBJECT}',
   question TEXT NOT NULL DEFAULT '',
   option_1 TEXT NOT NULL DEFAULT '',
   option_2 TEXT NOT NULL DEFAULT '',
@@ -162,4 +165,10 @@ CREATE TABLE IF NOT EXISTS sync_state (
   value TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+`;
+
+/** Migration from schema v6 to v7: adds the subject column to notes.
+ *  Existing rows are backfilled with the default subject. */
+export const MIGRATION_V6_TO_V7 = `
+ALTER TABLE notes ADD COLUMN subject TEXT NOT NULL DEFAULT '${DEFAULT_SUBJECT}';
 `;
