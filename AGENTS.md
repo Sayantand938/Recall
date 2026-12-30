@@ -33,7 +33,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Recall — project rules (dev-dna)
 
-This project follows the global guardrails in `../dev-dna/AGENTS.md` (v1.23,
+This project follows the global guardrails in `../dev-dna/AGENTS.md` (v1.28,
 detail in `../dev-dna/docs/`). This file wins on conflict; otherwise dev-dna
 applies. Project-specific notes only — never copy dev-dna rules in here.
 
