@@ -3,13 +3,15 @@ import '@/global.css';
 
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { colors } from '@/theme/colors';
 
 export default function RootLayout() {
   return (
     <ThemeProvider value={DarkTheme}>
-      <StatusBar style="light" />
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <StatusBar style="light" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
@@ -38,7 +40,9 @@ export default function RootLayout() {
         />
         <Stack.Screen name="deck/[id]/browse" options={{ title: 'Browse notes' }} />
         <Stack.Screen name="deck/[id]/note/[noteId]" options={{ title: 'Note preview' }} />
-      </Stack>
+        <Stack.Screen name="deck/[id]/study" options={{ title: 'Study' }} />
+        </Stack>
+      </GestureHandlerRootView>
     </ThemeProvider>
   );
 }

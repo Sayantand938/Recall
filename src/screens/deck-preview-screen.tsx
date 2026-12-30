@@ -18,8 +18,8 @@ const stubButtons = ['Now', 'Due', 'Custom', 'Browse'] as const;
 function noop() {}
 
 /** Stub deck-preview page: kebab menu (Rename / Delete), stub widgets,
- *  4 stub buttons (Now / Due / Custom / Browse), and a FAB that opens the
- *  add-note form. */
+ *  4 buttons (Now → study, Due/Custom stubs, Browse), and a FAB that opens
+ *  the add-note form. */
 export function DeckPreviewScreen({ id }: { id: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === id));
   const loaded = useDeckStore((state) => state.loaded);
@@ -38,6 +38,10 @@ export function DeckPreviewScreen({ id }: { id: string }) {
 
   const openBrowse = useCallback(() => {
     router.push({ pathname: '/deck/[id]/browse', params: { id } });
+  }, [id]);
+
+  const openStudy = useCallback(() => {
+    router.push({ pathname: '/deck/[id]/study', params: { id } });
   }, [id]);
 
   const openRename = useCallback(() => {
@@ -155,7 +159,9 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                   <AppButton
                     label={label}
                     variant={index === 0 ? 'primary' : 'secondary'}
-                    onPress={label === 'Browse' ? openBrowse : noop}
+                    onPress={
+                      label === 'Now' ? openStudy : label === 'Browse' ? openBrowse : noop
+                    }
                   />
                 </View>
               ))}
