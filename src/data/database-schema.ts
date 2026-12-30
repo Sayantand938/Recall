@@ -1,0 +1,165 @@
+/**
+ * SQL string constants for the database schema and incremental migrations.
+ *
+ * usn (update sequence number) semantics — used by the future sync engine:
+ *   0  = local-only, never synced to a server
+ *   -1  = pending sync (changed locally, waiting to be pushed)
+ *   >0  = synced at that server sequence number
+ *
+ * Soft-delete semantics: rows with `deleted_at IS NOT NULL` are tombstoned.
+ * Repositories filter them out of every SELECT. The `tombstones` table
+ * records (table_name, row_id, deleted_at) so deletions can be propagated
+ * across sync even after the row itself is purged.
+ */
+
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS decks (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  usn INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id TEXT PRIMARY KEY NOT NULL,
+  deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  question TEXT NOT NULL DEFAULT '',
+  option_1 TEXT NOT NULL DEFAULT '',
+  option_2 TEXT NOT NULL DEFAULT '',
+  option_3 TEXT NOT NULL DEFAULT '',
+  option_4 TEXT NOT NULL DEFAULT '',
+  answer INTEGER NOT NULL CHECK (answer BETWEEN 1 AND 4),
+  explanation TEXT NOT NULL DEFAULT '',
+  csum INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  usn INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS cards (
+  id TEXT PRIMARY KEY NOT NULL,
+  note_id TEXT NOT NULL UNIQUE REFERENCES notes(id) ON DELETE CASCADE,
+  deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+  due INTEGER NOT NULL,
+  stability REAL NOT NULL DEFAULT 0,
+  difficulty REAL NOT NULL DEFAULT 0,
+  scheduled_days REAL NOT NULL DEFAULT 0,
+  learning_steps INTEGER NOT NULL DEFAULT 0,
+  reps INTEGER NOT NULL DEFAULT 0,
+  lapses INTEGER NOT NULL DEFAULT 0,
+  state INTEGER NOT NULL DEFAULT 0,
+  last_review INTEGER,
+  suspended INTEGER NOT NULL DEFAULT 0,
+  flags INTEGER NOT NULL DEFAULT 0,
+  buried_until INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  usn INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS revlog (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL,
+  review_type INTEGER NOT NULL DEFAULT 0,
+  scheduled_days REAL NOT NULL,
+  previous_days REAL NOT NULL,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  reviewed_at INTEGER NOT NULL,
+  usn INTEGER NOT NULL DEFAULT 0,
+  snapshot TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tags (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS note_tags (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (note_id, tag_id)
+);
+CREATE TABLE IF NOT EXISTS tombstones (
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  PRIMARY KEY (table_name, row_id)
+);
+CREATE TABLE IF NOT EXISTS daily_counts (
+  date TEXT NOT NULL,
+  deck_id TEXT NOT NULL,
+  new_count INTEGER NOT NULL DEFAULT 0,
+  review_count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (date, deck_id)
+);
+CREATE TABLE IF NOT EXISTS sync_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notes_deck_created ON notes (deck_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_notes_deck_csum ON notes (deck_id, csum);
+CREATE INDEX IF NOT EXISTS idx_cards_deck_due ON cards (deck_id, due);
+CREATE INDEX IF NOT EXISTS idx_cards_due ON cards (due);
+CREATE INDEX IF NOT EXISTS idx_revlog_card ON revlog (card_id);
+CREATE INDEX IF NOT EXISTS idx_revlog_reviewed_at ON revlog (reviewed_at);
+CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags (tag_id);
+`;
+
+/** Migration from schema v1 to v2: adds revlog table, flags + usn columns. */
+export const MIGRATION_V1_TO_V2 = `
+ALTER TABLE decks ADD COLUMN usn INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE notes ADD COLUMN usn INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE cards ADD COLUMN flags INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE cards ADD COLUMN usn INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS revlog (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  rating INTEGER NOT NULL,
+  scheduled_days REAL NOT NULL,
+  previous_days REAL NOT NULL,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  reviewed_at INTEGER NOT NULL,
+  usn INTEGER NOT NULL DEFAULT 0,
+  snapshot TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_revlog_card ON revlog (card_id);
+CREATE INDEX IF NOT EXISTS idx_revlog_reviewed_at ON revlog (reviewed_at);
+`;
+
+/** Migration from schema v2 to v3: adds settings + normalized tags tables. */
+export const MIGRATION_V2_TO_V3 = `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tags (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS note_tags (
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (note_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags (tag_id);
+INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('desired_retention', '0.9', 0);
+`;
+
+/** Migration from schema v5 to v6: adds the sync_state table. */
+export const MIGRATION_V5_TO_V6 = `
+CREATE TABLE IF NOT EXISTS sync_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;

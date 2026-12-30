@@ -1,6 +1,7 @@
 import { State } from 'ts-fsrs';
 
 import { getDatabase } from './database';
+import { createId } from './ids';
 
 /** A deck, shown on Home as a card. total/newCount/due are computed from
  *  the cards table on every list() — they are never stored on the deck. */
@@ -18,6 +19,8 @@ export interface DeckRepository {
   list(): Promise<Deck[]>;
   create(name: string): Promise<Deck>;
   rename(id: string, name: string): Promise<void>;
+  /** Soft-delete: sets deleted_at on the deck, its notes, and its cards,
+   *  and records tombstones for sync. */
   remove(id: string): Promise<void>;
 }
 
@@ -29,10 +32,6 @@ type DeckRow = {
   due_count: number;
 };
 
-function createId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 const LIST_SQL = `
 SELECT
   d.id AS id,
@@ -41,7 +40,8 @@ SELECT
   COALESCE(SUM(CASE WHEN c.state = ? THEN 1 ELSE 0 END), 0) AS new_count,
   COALESCE(SUM(CASE WHEN c.state != ? AND c.due <= ? THEN 1 ELSE 0 END), 0) AS due_count
 FROM decks d
-LEFT JOIN cards c ON c.deck_id = d.id
+LEFT JOIN cards c ON c.deck_id = d.id AND c.deleted_at IS NULL
+WHERE d.deleted_at IS NULL
 GROUP BY d.id
 ORDER BY d.created_at ASC, d.rowid ASC
 `;
@@ -62,7 +62,7 @@ class SQLiteDeckRepository implements DeckRepository {
   async create(name: string): Promise<Deck> {
     const db = await getDatabase();
     const now = Date.now();
-    const id = createId('deck');
+    const id = createId();
     await db.runAsync(
       'INSERT INTO decks (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
       id,
@@ -80,10 +80,42 @@ class SQLiteDeckRepository implements DeckRepository {
 
   async remove(id: string): Promise<void> {
     const db = await getDatabase();
+    const now = Date.now();
     await db.withTransactionAsync(async () => {
-      await db.runAsync('DELETE FROM cards WHERE deck_id = ?', id);
-      await db.runAsync('DELETE FROM notes WHERE deck_id = ?', id);
-      await db.runAsync('DELETE FROM decks WHERE id = ?', id);
+      // Soft-delete cards, notes, then the deck. Each gets a tombstone.
+      const cardRows = await db.getAllAsync<{ id: string }>(
+        'SELECT id FROM cards WHERE deck_id = ? AND deleted_at IS NULL',
+        id,
+      );
+      for (const card of cardRows) {
+        await db.runAsync('UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, card.id);
+        await db.runAsync(
+          'INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)',
+          'cards',
+          card.id,
+          now,
+        );
+      }
+      const noteRows = await db.getAllAsync<{ id: string }>(
+        'SELECT id FROM notes WHERE deck_id = ? AND deleted_at IS NULL',
+        id,
+      );
+      for (const note of noteRows) {
+        await db.runAsync('UPDATE notes SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, note.id);
+        await db.runAsync(
+          'INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)',
+          'notes',
+          note.id,
+          now,
+        );
+      }
+      await db.runAsync('UPDATE decks SET deleted_at = ?, updated_at = ? WHERE id = ?', now, now, id);
+      await db.runAsync(
+        'INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)',
+        'decks',
+        id,
+        now,
+      );
     });
   }
 }

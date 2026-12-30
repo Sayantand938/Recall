@@ -40,7 +40,11 @@ export default function RootLayout() {
         />
         <Stack.Screen name="deck/[id]/browse" options={{ title: 'Browse notes' }} />
         <Stack.Screen name="deck/[id]/note/[noteId]" options={{ title: 'Note preview' }} />
+        <Stack.Screen name="deck/[id]/note/[noteId]/history" options={{ title: 'Review history' }} />
         <Stack.Screen name="deck/[id]/review" options={{ title: 'Review' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="statistics" options={{ title: 'Statistics' }} />
+        <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
       </GestureHandlerRootView>
     </ThemeProvider>

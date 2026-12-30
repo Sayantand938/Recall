@@ -1,51 +1,17 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+import { migrateV3ToV4, migrateV4ToV5 } from './database-migrations';
+import {
+  MIGRATION_V1_TO_V2,
+  MIGRATION_V2_TO_V3,
+  MIGRATION_V5_TO_V6,
+  SCHEMA_SQL,
+} from './database-schema';
+import { createId } from './ids';
 import { seedDecks } from './seed-decks';
 
 const DATABASE_NAME = 'recall.db';
-const SCHEMA_VERSION = 1;
-
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS decks (
-  id TEXT PRIMARY KEY NOT NULL,
-  name TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS notes (
-  id TEXT PRIMARY KEY NOT NULL,
-  deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
-  question TEXT NOT NULL DEFAULT '',
-  option_1 TEXT NOT NULL DEFAULT '',
-  option_2 TEXT NOT NULL DEFAULT '',
-  option_3 TEXT NOT NULL DEFAULT '',
-  option_4 TEXT NOT NULL DEFAULT '',
-  answer INTEGER NOT NULL CHECK (answer BETWEEN 1 AND 4),
-  explanation TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS cards (
-  id TEXT PRIMARY KEY NOT NULL,
-  note_id TEXT NOT NULL UNIQUE REFERENCES notes(id) ON DELETE CASCADE,
-  deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
-  due INTEGER NOT NULL,
-  stability REAL NOT NULL DEFAULT 0,
-  difficulty REAL NOT NULL DEFAULT 0,
-  scheduled_days REAL NOT NULL DEFAULT 0,
-  learning_steps INTEGER NOT NULL DEFAULT 0,
-  reps INTEGER NOT NULL DEFAULT 0,
-  lapses INTEGER NOT NULL DEFAULT 0,
-  state INTEGER NOT NULL DEFAULT 0,
-  last_review INTEGER,
-  suspended INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_notes_deck_created ON notes (deck_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_cards_deck_due ON cards (deck_id, due);
-CREATE INDEX IF NOT EXISTS idx_cards_due ON cards (due);
-`;
+const SCHEMA_VERSION = 6;
 
 /** One shared local database. Screens never touch this directly — all
  *  access goes through the repository interfaces. */
@@ -76,18 +42,42 @@ async function initialise(): Promise<SQLiteDatabase> {
   }
 
   await db.withTransactionAsync(async () => {
-    await db.execAsync(SCHEMA_SQL);
     if (version < 1) {
+      await db.execAsync(SCHEMA_SQL);
       const now = Date.now();
       for (const [index, deck] of seedDecks.entries()) {
         await db.runAsync(
           'INSERT OR IGNORE INTO decks (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
-          deck.id,
+          createId(),
           deck.name,
           now + index,
           now + index,
         );
       }
+      await db.runAsync(
+        'INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        'desired_retention',
+        '0.9',
+        now,
+      );
+      await db.runAsync(
+        'INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        'daily_new_limit',
+        '20',
+        now,
+      );
+      await db.runAsync(
+        'INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)',
+        'daily_review_limit',
+        '200',
+        now,
+      );
+    } else {
+      if (version < 2) await db.execAsync(MIGRATION_V1_TO_V2);
+      if (version < 3) await db.execAsync(MIGRATION_V2_TO_V3);
+      if (version < 4) await migrateV3ToV4(db);
+      if (version < 5) await migrateV4ToV5(db);
+      if (version < 6) await db.execAsync(MIGRATION_V5_TO_V6);
     }
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   });

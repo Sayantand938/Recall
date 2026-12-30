@@ -1,13 +1,12 @@
 export type SeedDeck = {
-  id: string;
   name: string;
 };
 
-/** Decks inserted once by the v1 database migration (only when the
- *  database is first created — deleting all decks later won't resurrect
- *  them). Total/New/Due on Home are computed from the cards table. */
+/** Decks inserted once when the database is first created (deleting all
+ *  decks later won't resurrect them). IDs are generated as UUID v7 at
+ *  insert time. Total/New/Due on Home are computed from the cards table. */
 export const seedDecks: SeedDeck[] = [
-  { id: '1', name: 'Stub deck one' },
-  { id: '2', name: 'Stub deck two' },
-  { id: '3', name: 'Stub deck three' },
+  { name: 'Stub deck one' },
+  { name: 'Stub deck two' },
+  { name: 'Stub deck three' },
 ];

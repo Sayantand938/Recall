@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
 import { notesRepository } from '@/data/notes-repository';
@@ -17,26 +18,27 @@ import { colors } from '@/theme/colors';
 export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: string }) {
   const { note, loading } = useNote(noteId);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
   const openEdit = useCallback(() => {
     setMenuOpen(false);
     router.push({ pathname: '/deck/[id]/edit-note', params: { id: deckId, noteId } });
   }, [deckId, noteId]);
 
-  const confirmDelete = useCallback(() => {
+  const requestDelete = useCallback(() => {
     setMenuOpen(false);
-    Alert.alert('Delete note?', 'This note will be removed.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void notesRepository.remove(noteId);
-          router.back();
-        },
-      },
-    ]);
+    setDeleteConfirmVisible(true);
+  }, []);
+
+  const handleDelete = useCallback(() => {
+    setDeleteConfirmVisible(false);
+    void notesRepository.remove(noteId);
+    router.back();
   }, [noteId]);
+
+  const cancelDelete = useCallback(() => {
+    setDeleteConfirmVisible(false);
+  }, []);
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -73,7 +75,7 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Delete note"
-              onPress={confirmDelete}
+              onPress={requestDelete}
               className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:opacity-70">
               <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
               <AppText variant="body">Delete</AppText>
@@ -126,6 +128,17 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
           </View>
         )}
       </ScrollView>
+
+      <ConfirmDialog
+        visible={deleteConfirmVisible}
+        title="Delete note?"
+        message="This note will be removed."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={handleDelete}
+        onCancel={cancelDelete}
+      />
     </SafeAreaView>
   );
 }

@@ -1,61 +1,74 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, {
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { router } from 'expo-router';
 
-import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
-import { MarkdownText } from '@/components/ui/markdown-text';
-import { PreviewWidget } from '@/components/ui/preview-widget';
-import { ReviewOption, type ReviewOptionState } from '@/components/ui/review-option';
 import { cardRepository, Rating, type ReviewMode } from '@/data/card-repository';
+import { revlogRepository } from '@/data/revlog-repository';
 import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
 
-const SWIPE_THRESHOLD = -80;
-const FLING_VELOCITY = -600;
-
-const gradeButtons: { label: string; rating: Rating; variant: 'primary' | 'secondary' }[] = [
-  { label: 'Again', rating: Rating.Again, variant: 'secondary' },
-  { label: 'Hard', rating: Rating.Hard, variant: 'secondary' },
-  { label: 'Good', rating: Rating.Good, variant: 'primary' },
-  { label: 'Easy', rating: Rating.Easy, variant: 'secondary' },
-];
+import { ReviewCardContent } from './review/review-card-content';
+import { ReviewHeader } from './review/review-header';
+import { ReviewKebabMenu } from './review/review-kebab-menu';
+import { restoreHistoryEntry, type HistoryEntry } from './review/review-history';
+import { ReviewStatusView } from './review/review-status-view';
+import { useMutationQueue } from './review/use-mutation-queue';
+import { usePreviousSessionUndo } from './review/use-previous-session-undo';
+import { useReviewGestures } from './review/use-review-gestures';
+import { useReviewKeyboard } from './review/use-review-keyboard';
 
 /** Review screen: one FSRS card at a time from the deck's review queue
- *  (due cards first, then new). Tapping an option locks in instant
- *  feedback and reveals the explanation; grading Again/Hard/Good/Easy
- *  reschedules the card via the FSRS scheduler and advances. Swipe left
- *  (touch) or Space (web/desktop) skips to the next card ungraded. */
+ *  (due cards first, then new). Tapping an option locks in the answer,
+ *  auto-grades the card (correct = Good/Pass, wrong = Again/Fail),
+ *  reschedules via FSRS with fuzz, logs to revlog with duration,
+ *  and reveals the explanation. Swipe left (touch) or Space (web/desktop)
+ *  advances to the next card. The kebab menu offers Undo rating,
+ *  Suspend/Unsuspend, and card flag selection. Composition root — the
+ *  header, card body, overlays, keyboard, and gestures live in ./review/. */
 export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: ReviewMode }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
   const { queue, loading } = useReviewQueue(deckId, mode);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [grades, setGrades] = useState<Record<string, Rating>>({});
-  const [grading, setGrading] = useState(false);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [flagPickerOpen, setFlagPickerOpen] = useState(false);
   const [finished, setFinished] = useState(false);
-  const translateX = useSharedValue(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const cardShownAtRef = useRef<number>(0);
+
+  const reportError = useCallback((message: string) => {
+    setErrorMessage(message);
+  }, []);
+
+  const { previousSessionUndo, clearPreviousSessionUndo } = usePreviousSessionUndo(reportError);
+
+  // Every card write — review, restore, suspend, bury, flags — goes through
+  // this one queue so an undo can never overtake the write it inverts.
+  const enqueueMutation = useMutationQueue();
 
   const currentReview = queue.length > 0 ? queue[Math.min(index, queue.length - 1)] : null;
   const currentCard = currentReview?.card ?? null;
   const currentNote = currentReview?.note ?? null;
   const selectedAnswer = currentCard ? (answers[currentCard.id] ?? null) : null;
 
+  // Reset the timer whenever the visible card changes.
+  useEffect(() => {
+    cardShownAtRef.current = Date.now();
+  }, [currentCard?.id, index]);
+
   const summary = useMemo(() => {
-    const graded = queue.filter((entry) => grades[entry.card.id] !== undefined);
+    const answered = queue.filter((entry) => answers[entry.card.id] !== undefined);
     return {
-      graded: graded.length,
-      correct: graded.filter((entry) => answers[entry.card.id] === entry.note.answer).length,
+      graded: answered.length,
+      correct: answered.filter((entry) => answers[entry.card.id] === entry.note.answer).length,
     };
-  }, [answers, grades, queue]);
+  }, [answers, queue]);
 
   const advanceFrom = useCallback(
     (from: number) => {
@@ -70,183 +83,228 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
   );
 
   const goNext = useCallback(() => {
-    if (grading) return;
     advanceFrom(index);
-  }, [advanceFrom, grading, index]);
-
-  const goNextRef = useRef(goNext);
-  useEffect(() => {
-    goNextRef.current = goNext;
-  }, [goNext]);
-
-  // Desktop/web: Space advances to the next card.
-  useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) return;
-      if (event.code === 'Space' || event.key === ' ') {
-        event.preventDefault();
-        goNextRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [advanceFrom, index]);
 
   const selectOption = useCallback(
-    (optionNumber: number) => {
-      if (!currentCard || selectedAnswer !== null) return;
+    async (optionNumber: number) => {
+      if (
+        loading ||
+        finished ||
+        !currentCard ||
+        !currentNote ||
+        selectedAnswer !== null ||
+        optionNumber < 1 ||
+        optionNumber > currentNote.options.length
+      ) {
+        return;
+      }
+      const durationMs = Date.now() - cardShownAtRef.current;
+      setHistory((prev) => [...prev, { card: currentCard, answer: optionNumber, index }]);
+      setUndoCount((prev) => prev + 1);
       setAnswers((previous) =>
         previous[currentCard.id] === undefined
           ? { ...previous, [currentCard.id]: optionNumber }
           : previous,
       );
+      const rating = optionNumber === currentNote.answer ? Rating.Good : Rating.Again;
+      const reviewedAt = new Date();
+      try {
+        await enqueueMutation(async () => {
+          await cardRepository.review(currentCard.id, rating, reviewedAt, durationMs);
+        });
+      } catch {
+        reportError('Could not save the rating. Undo and try again.');
+      }
     },
-    [currentCard, selectedAnswer],
+    [
+      currentCard,
+      currentNote,
+      selectedAnswer,
+      index,
+      finished,
+      loading,
+      enqueueMutation,
+      reportError,
+    ],
   );
 
-  const applyGrade = useCallback(
-    (rating: Rating) => {
-      if (!currentCard || selectedAnswer === null || grading) return;
-      setGrading(true);
-      void cardRepository
-        .review(currentCard.id, rating)
-        .then((updated) => {
-          setGrading(false);
-          if (updated) {
-            setGrades((previous) => ({ ...previous, [currentCard.id]: rating }));
-            advanceFrom(index);
-          }
-        })
-        .catch(() => {
-          setGrading(false);
+  const handleUndo = useCallback(async () => {
+    if (history.length === 0) return;
+    const last = history[history.length - 1];
+    setHistory((prev) => prev.slice(0, -1));
+    setUndoCount((prev) => Math.max(0, prev - 1));
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[last.card.id];
+      return next;
+    });
+    setIndex(last.index);
+    setFinished(false);
+    setMenuOpen(false);
+    try {
+      await enqueueMutation(() => restoreHistoryEntry(last));
+    } catch {
+      reportError('Could not undo the rating. Please try again.');
+    }
+  }, [enqueueMutation, history, reportError]);
+
+  const handleUndoAll = useCallback(async () => {
+    if (history.length === 0) return;
+    const entries = [...history].reverse();
+    setHistory([]);
+    setUndoCount(0);
+    setAnswers((prev) => {
+      const next = { ...prev };
+      for (const entry of entries) delete next[entry.card.id];
+      return next;
+    });
+    setIndex(history[0].index);
+    setFinished(false);
+    setMenuOpen(false);
+    try {
+      await enqueueMutation(async () => {
+        for (const entry of entries) {
+          await restoreHistoryEntry(entry);
+        }
+      });
+    } catch {
+      reportError('Could not undo the ratings. Please try again.');
+    }
+  }, [enqueueMutation, history, reportError]);
+
+  const handleUndoLastSession = useCallback(async () => {
+    if (!previousSessionUndo || undoCount > 0) return;
+    const { entry, card } = previousSessionUndo;
+    clearPreviousSessionUndo();
+    setMenuOpen(false);
+    try {
+      await enqueueMutation(async () => {
+        await cardRepository.restore(card);
+        await revlogRepository.deleteById(entry.id);
+      });
+    } catch {
+      reportError('Could not undo the last session. Please try again.');
+    }
+  }, [enqueueMutation, previousSessionUndo, undoCount, clearPreviousSessionUndo, reportError]);
+
+  const handleToggleSuspend = useCallback(async () => {
+    if (!currentCard) return;
+    const { id, suspended } = currentCard;
+    setMenuOpen(false);
+    try {
+      await enqueueMutation(async () => {
+        await cardRepository.setSuspended(id, !suspended);
+      });
+    } catch {
+      reportError('Could not update the suspension. Please try again.');
+    }
+  }, [currentCard, enqueueMutation, reportError]);
+
+  const handleBury = useCallback(async () => {
+    if (!currentCard) return;
+    // Bury until end of today (next day rollover at local midnight).
+    const tomorrow = new Date();
+    tomorrow.setHours(24, 0, 0, 0);
+    const cardId = currentCard.id;
+    setMenuOpen(false);
+    goNext();
+    try {
+      await enqueueMutation(async () => {
+        await cardRepository.buryCard(cardId, tomorrow.getTime());
+      });
+    } catch {
+      reportError('Could not bury the card. Please try again.');
+    }
+  }, [currentCard, goNext, enqueueMutation, reportError]);
+
+  const handleFlagChange = useCallback(
+    async (flag: number) => {
+      if (!currentCard) return;
+      const cardId = currentCard.id;
+      setFlagPickerOpen(false);
+      try {
+        await enqueueMutation(async () => {
+          await cardRepository.setFlags(cardId, flag);
         });
+      } catch {
+        reportError('Could not save the flag. Please try again.');
+      }
     },
-    [advanceFrom, currentCard, grading, index, selectedAnswer],
+    [currentCard, enqueueMutation, reportError],
   );
+
+  const openFlagPicker = useCallback(() => {
+    if (!currentCard) return;
+    setMenuOpen(false);
+    setFlagPickerOpen(true);
+  }, [currentCard]);
+
+  const closeOverlays = useCallback(() => {
+    setMenuOpen(false);
+    setFlagPickerOpen(false);
+  }, []);
+
+  useReviewKeyboard({
+    onNext: goNext,
+    onSelectOption: selectOption,
+    onUndo: handleUndo,
+    onToggleSuspend: handleToggleSuspend,
+    onOpenFlagPicker: openFlagPicker,
+    onCloseOverlays: closeOverlays,
+  });
+
+  const { panGesture, cardStyle } = useReviewGestures(goNext);
 
   const goBack = useCallback(() => {
     router.back();
   }, []);
 
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-12, 12])
-    .failOffsetY([-16, 16])
-    .onUpdate((event) => {
-      translateX.value = event.translationX;
-    })
-    .onEnd((event) => {
-      if (event.translationX < SWIPE_THRESHOLD || event.velocityX < FLING_VELOCITY) {
-        runOnJS(goNext)();
-      }
-      translateX.value = withSpring(0);
-    });
-
-  const cardStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-  }));
-
-  const optionState = (optionNumber: number): ReviewOptionState => {
-    if (selectedAnswer === null || !currentNote) return 'idle';
-    if (optionNumber === currentNote.answer) return 'correct';
-    if (optionNumber === selectedAnswer) return 'wrong';
-    return 'dimmed';
-  };
-
   return (
     <SafeAreaView className="flex-1 bg-background">
       <View className="flex-1 gap-4 px-5 pt-6">
-        <View className="gap-1">
-          <AppText variant="label">
-            {mode === 'new' ? 'Review · New cards' : mode === 'due' ? 'Review · Due cards' : 'Review'}
-          </AppText>
-          {deck ? <AppText variant="subtitle">{deck.name}</AppText> : null}
-          {currentNote && !finished ? (
-            <AppText variant="muted">{`Card ${index + 1} of ${queue.length}`}</AppText>
-          ) : null}
-        </View>
+        <ReviewHeader
+          mode={mode}
+          deckName={deck?.name ?? null}
+          positionLabel={
+            currentNote && !finished ? `Card ${index + 1} of ${queue.length}` : null
+          }
+          card={currentCard}
+          menuButtonVisible={!loading && (queue.length > 0 || previousSessionUndo !== null)}
+          onToggleMenu={() => setMenuOpen((prev) => !prev)}
+        />
+
+        {errorMessage ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss error message"
+            onPress={() => setErrorMessage(null)}
+            className="rounded-widget border border-border bg-surface-elevated px-4 py-3">
+            <AppText variant="small">{errorMessage}</AppText>
+          </Pressable>
+        ) : null}
 
         {loading ? (
           <AppText variant="muted">Loading review queue…</AppText>
         ) : queue.length === 0 ? (
-          <View className="gap-3">
-            <AppText variant="subtitle">
-              {mode === 'new'
-                ? 'No new cards'
-                : mode === 'due'
-                  ? 'Nothing due right now'
-                  : 'No cards to review'}
-            </AppText>
-            <AppText variant="small">
-              {mode === 'new'
-                ? 'Every note in this deck has been introduced. Add a note, or review due cards.'
-                : mode === 'due'
-                  ? 'No learning or review cards are due. New cards are under Now on the deck preview.'
-                  : 'Add a note from the deck preview — its card will appear here as new.'}
-            </AppText>
-            <AppButton label="Back to deck" variant="primary" onPress={goBack} />
-          </View>
-        ) : finished || !currentNote ? (
-          <View className="gap-3">
-            <AppText variant="subtitle">Session complete</AppText>
-            <AppText variant="small">
-              {`Graded ${summary.graded} of ${queue.length} — correct ${summary.correct}.`}
-            </AppText>
-            <AppText variant="muted">Graded cards are rescheduled with FSRS.</AppText>
-            <AppButton label="Back to deck" variant="primary" onPress={goBack} />
-          </View>
+          <ReviewStatusView state="empty" mode={mode} onBack={goBack} />
+        ) : finished || !currentNote || !currentCard ? (
+          <ReviewStatusView
+            state="complete"
+            graded={summary.graded}
+            correct={summary.correct}
+            queueLength={queue.length}
+            onBack={goBack}
+          />
         ) : (
           <GestureDetector gesture={panGesture}>
             <Animated.View style={cardStyle} className="flex-1">
-              <ScrollView
-                contentContainerClassName="gap-4 pb-6"
-                showsVerticalScrollIndicator={false}>
-                <PreviewWidget title="Question">
-                  <MarkdownText>{currentNote.question}</MarkdownText>
-                </PreviewWidget>
-
-                <View className="gap-2">
-                  {currentNote.options.map((option, optionIndex) => (
-                    <ReviewOption
-                      key={`${currentCard?.id}-option-${optionIndex}`}
-                      optionNumber={optionIndex + 1}
-                      option={option}
-                      state={optionState(optionIndex + 1)}
-                      disabled={selectedAnswer !== null || grading}
-                      onPress={() => selectOption(optionIndex + 1)}
-                    />
-                  ))}
-                </View>
-
-                {selectedAnswer !== null ? (
-                  <>
-                    <AppText variant="subtitle">
-                      {selectedAnswer === currentNote.answer
-                        ? 'Correct'
-                        : `Incorrect — correct answer is ${currentNote.answer}`}
-                    </AppText>
-                    <PreviewWidget title="Explanation">
-                      {currentNote.explanation.trim().length > 0 ? (
-                        <MarkdownText small>{currentNote.explanation}</MarkdownText>
-                      ) : (
-                        <AppText variant="small">No explanation.</AppText>
-                      )}
-                    </PreviewWidget>
-                    <View className="flex-row gap-2">
-                      {gradeButtons.map((button) => (
-                        <View key={button.label} className="flex-1">
-                          <AppButton
-                            label={button.label}
-                            variant={button.variant}
-                            disabled={grading}
-                            onPress={() => applyGrade(button.rating)}
-                          />
-                        </View>
-                      ))}
-                    </View>
-                  </>
-                ) : null}
-              </ScrollView>
+              <ReviewCardContent
+                note={currentNote}
+                cardId={currentCard.id}
+                selectedAnswer={selectedAnswer}
+                onSelectOption={selectOption}
+              />
             </Animated.View>
           </GestureDetector>
         )}
@@ -255,10 +313,33 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
           <AppText variant="muted" className="pb-4 text-center">
             {selectedAnswer === null
               ? 'Swipe left — or press Space on desktop — to skip this card.'
-              : 'Grade to reschedule — or swipe/Space to skip.'}
+              : 'Swipe left or press Space for the next card.'}
+          </AppText>
+        ) : null}
+
+        {Platform.OS === 'web' ? (
+          <AppText variant="muted" className="pb-4 text-center text-xs">
+            1-4: answer · Space: next · U: undo · S: suspend · F: flag
           </AppText>
         ) : null}
       </View>
+
+      <ReviewKebabMenu
+        menuOpen={menuOpen}
+        flagPickerOpen={flagPickerOpen}
+        undoCount={undoCount}
+        canUndoLastSession={previousSessionUndo !== null}
+        card={currentCard}
+        onCloseMenu={() => setMenuOpen(false)}
+        onUndo={handleUndo}
+        onUndoAll={handleUndoAll}
+        onUndoLastSession={handleUndoLastSession}
+        onToggleSuspend={handleToggleSuspend}
+        onBury={handleBury}
+        onOpenFlagPicker={openFlagPicker}
+        onCloseFlagPicker={() => setFlagPickerOpen(false)}
+        onFlagChange={handleFlagChange}
+      />
     </SafeAreaView>
   );
 }

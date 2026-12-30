@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -7,6 +7,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppButton } from '@/components/ui/app-button';
 import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
 import { useDeckActivity } from '@/hooks/use-deck-activity';
@@ -38,6 +39,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
   const { notes } = useDeckNotes(id);
   const activity = useDeckActivity(id);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
   const reloadDecks = useCallback(() => {
     void load();
@@ -66,21 +68,20 @@ export function DeckPreviewScreen({ id }: { id: string }) {
     router.push({ pathname: '/deck/edit', params: { id } });
   }, [id]);
 
-  const confirmDelete = useCallback(() => {
+  const requestDelete = useCallback(() => {
     setMenuOpen(false);
-    if (!deck) return;
-    Alert.alert('Delete deck?', `"${deck.name}" will be removed.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void deleteDeck(id);
-          router.back();
-        },
-      },
-    ]);
-  }, [deck, deleteDeck, id]);
+    setDeleteConfirmVisible(true);
+  }, []);
+
+  const handleDelete = useCallback(() => {
+    setDeleteConfirmVisible(false);
+    void deleteDeck(id);
+    router.back();
+  }, [deleteDeck, id]);
+
+  const cancelDelete = useCallback(() => {
+    setDeleteConfirmVisible(false);
+  }, []);
 
   const lastNote = notes.length > 0 ? notes[notes.length - 1] : null;
 
@@ -119,7 +120,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Delete ${deck.name}`}
-              onPress={confirmDelete}
+              onPress={requestDelete}
               className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:opacity-70">
               <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
               <AppText variant="body">Delete</AppText>
@@ -210,6 +211,17 @@ export function DeckPreviewScreen({ id }: { id: string }) {
       </ScrollView>
 
       {deck ? <AppFab accessibilityLabel="Add note" onPress={openAddNote} /> : null}
+
+      <ConfirmDialog
+        visible={deleteConfirmVisible}
+        title="Delete deck?"
+        message={deck ? `"${deck.name}" will be removed.` : 'This deck will be removed.'}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={handleDelete}
+        onCancel={cancelDelete}
+      />
     </SafeAreaView>
   );
 }
