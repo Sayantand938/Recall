@@ -1,0 +1,162 @@
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+
+import { AppButton } from '@/components/ui/app-button';
+import { AppText } from '@/components/ui/app-text';
+import { LabeledInput } from '@/components/ui/labeled-input';
+import { notesRepository, type Note } from '@/data/notes-repository';
+
+const optionLabels = ['Option 1', 'Option 2', 'Option 3', 'Option 4'] as const;
+
+function parseAnswer(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return value >= 1 && value <= 4 ? value : null;
+}
+
+type NoteFormProps = {
+  deckId: string;
+  note?: Note;
+};
+
+/** Shared note form for BOTH add-note and edit-note: with no `note` it
+ *  creates one; with one it edits it in place. Note schema: Question,
+ *  Option 1–4, Answer (integer 1–4), Explanation. In-session stub storage. */
+function NoteForm({ deckId, note }: NoteFormProps) {
+  const [question, setQuestion] = useState(note?.question ?? '');
+  const [options, setOptions] = useState<string[]>(note?.options ?? ['', '', '', '']);
+  const [answerText, setAnswerText] = useState(note ? String(note.answer) : '');
+  const [explanation, setExplanation] = useState(note?.explanation ?? '');
+
+  const answer = parseAnswer(answerText);
+  const canSave = question.trim().length > 0 && answer !== null;
+
+  const setOption = (index: number, value: string) => {
+    setOptions((current) => current.map((entry, i) => (i === index ? value : entry)));
+  };
+
+  const handleSave = () => {
+    if (!canSave) return;
+    const tuple: [string, string, string, string] = [
+      options[0] ?? '',
+      options[1] ?? '',
+      options[2] ?? '',
+      options[3] ?? '',
+    ];
+    const draft = {
+      deckId,
+      question: question.trim(),
+      options: tuple,
+      answer,
+      explanation: explanation.trim(),
+    };
+    if (note) {
+      void notesRepository.update(note.id, draft);
+    } else {
+      void notesRepository.add(draft);
+    }
+    router.back();
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-background">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        className="flex-1">
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="gap-4 px-5 pb-10 pt-6">
+          <AppText variant="small">Markdown is supported in the text fields below.</AppText>
+          <AppText variant="muted">Stub form — notes are kept in-session only for now.</AppText>
+
+          <LabeledInput
+            label="Question"
+            value={question}
+            onChangeText={setQuestion}
+            placeholder="Question"
+            multiline
+          />
+
+          {optionLabels.map((label, index) => (
+            <LabeledInput
+              key={label}
+              label={label}
+              value={options[index] ?? ''}
+              onChangeText={(value) => setOption(index, value)}
+              placeholder={label}
+            />
+          ))}
+
+          <LabeledInput
+            label="Answer"
+            value={answerText}
+            onChangeText={setAnswerText}
+            placeholder="1, 2, 3 or 4"
+            keyboardType="number-pad"
+          />
+          {answerText.trim().length > 0 && answer === null ? (
+            <AppText variant="muted">Answer must be a whole number from 1 to 4.</AppText>
+          ) : null}
+
+          <LabeledInput
+            label="Explanation"
+            value={explanation}
+            onChangeText={setExplanation}
+            placeholder="Explanation"
+            multiline
+          />
+
+          <AppButton
+            label={note ? 'Save changes' : 'Save note'}
+            variant="primary"
+            disabled={!canSave}
+            onPress={handleSave}
+          />
+          <AppButton label="Cancel" onPress={() => router.back()} />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+/** Route-facing screen. `noteId` absent → add mode; present → loads the
+ *  note and mounts the same form in edit mode. */
+export function NoteFormScreen({ deckId, noteId }: { deckId: string; noteId?: string }) {
+  const [note, setNote] = useState<Note | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!noteId) return;
+    let cancelled = false;
+    notesRepository.getById(noteId).then((found) => {
+      if (!cancelled) setNote(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [noteId]);
+
+  if (!noteId) {
+    return <NoteForm deckId={deckId} />;
+  }
+
+  if (note === undefined) {
+    return (
+      <SafeAreaView className="flex-1 bg-background px-5 pt-6">
+        <AppText variant="muted">Loading stub note…</AppText>
+      </SafeAreaView>
+    );
+  }
+
+  if (note === null) {
+    return (
+      <SafeAreaView className="flex-1 bg-background px-5 pt-6">
+        <AppText variant="muted">Note not found.</AppText>
+      </SafeAreaView>
+    );
+  }
+
+  return <NoteForm key={note.id} deckId={deckId} note={note} />;
+}

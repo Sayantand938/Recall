@@ -1,18 +1,42 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import '@/theme/interop';
+import '@/global.css';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
-SplashScreen.preventAutoHideAsync();
+import { colors } from '@/theme/colors';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider value={DarkTheme}>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.background },
+          headerTintColor: colors.textPrimary,
+          headerTitleStyle: { color: colors.textPrimary },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="deck/[id]" options={{ title: 'Deck preview' }} />
+        <Stack.Screen
+          name="deck/new"
+          options={{ title: 'New deck', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="deck/edit"
+          options={{ title: 'Rename deck', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="deck/[id]/add-note"
+          options={{ title: 'Add note', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="deck/[id]/edit-note"
+          options={{ title: 'Edit note', presentation: 'modal' }}
+        />
+      </Stack>
     </ThemeProvider>
   );
 }
