@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -7,11 +7,14 @@ import { AppText } from '@/components/ui/app-text';
 import { FlagIcon, type CardFlag } from '@/components/ui/card-flag-picker';
 import { NoteCardView } from '@/components/ui/note-card';
 import { SearchBar } from '@/components/ui/search-bar';
+import type { Card } from '@/data/card-repository';
 import type { Note } from '@/data/notes-repository';
 import { SUBJECTS, type Subject } from '@/data/subjects';
 import { useDeckNotes } from '@/hooks/use-notes';
 import { useDeckStore } from '@/store/deck-store';
+import { useNoteStore } from '@/store/note-store';
 import { useReviewStore } from '@/store/review-store';
+import { matchesSearchTerms, parseSearchQuery } from '@/utils/search-query';
 
 /** Flag filter chips: `null` = All (no flag filter), 0-7 = card flag values
  *  (0 = no flag, 1-7 = red … purple, same numbering as CardFlagPicker). */
@@ -32,15 +35,23 @@ const SUBJECT_FILTERS: { subject: Subject | null; label: string }[] = [
   ...SUBJECTS.map((subject) => ({ subject, label: subject })),
 ];
 
-/** Card flags for the given notes, keyed by note id, reloaded on focus so
- *  flag edits made on the note preview show up here. Uses getByNoteId()
- *  since card IDs are independent UUIDs (not derived from note IDs).
- *  `loaded` is only false before the first load, so refocus never blanks
- *  already-shown flags. Local to this screen because screens may only call
- *  hooks/store, and this file is the one place the flag filter lives. */
-function useNoteFlags(notes: Note[]) {
-  const [flagsByNoteId, setFlagsByNoteId] = useState<Record<string, number>>({});
-  const [loaded, setLoaded] = useState(false);
+/** Debounce ms before a keystroke changes the applied search terms. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Card + tag data for the given notes, keyed by note id, reloaded on focus
+ *  so flag/state edits made elsewhere show up here. Uses the stores'
+ *  getByNoteId()/listTagsByNote() since card IDs are independent UUIDs (not
+ *  derived from note IDs). Tags are only fetched when `includeTags` is true
+ *  (i.e. the query has a tag: term) to avoid doubling the per-note queries.
+ *  `cardsLoaded`/`tagsLoaded` are only false before the first load of that
+ *  dimension, so refocus never blanks already-shown data. Local to this
+ *  screen because screens may only call hooks/store, and this file is the
+ *  one place the search filters live. */
+function useNoteSearchData(notes: Note[], includeTags: boolean) {
+  const [cardsByNoteId, setCardsByNoteId] = useState<Record<string, Card | null>>({});
+  const [tagsByNoteId, setTagsByNoteId] = useState<Record<string, string[]>>({});
+  const [cardsLoaded, setCardsLoaded] = useState(false);
+  const [tagsLoaded, setTagsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -52,53 +63,102 @@ function useNoteFlags(notes: Note[]) {
           const entries = await Promise.all(
             notes.map(async (note) => {
               const card = await useReviewStore.getState().getByNoteId(note.id);
-              return [note.id, card?.flags ?? 0] as const;
+              const tags = includeTags
+                ? (await useNoteStore.getState().listTagsByNote(note.id)).map((tag) => tag.name)
+                : [];
+              return [note.id, card, tags] as const;
             }),
           );
-          if (!cancelled) {
-            setFlagsByNoteId(Object.fromEntries(entries));
-            setLoaded(true);
+          if (cancelled) return;
+          setCardsByNoteId(Object.fromEntries(entries.map(([id, card]) => [id, card])));
+          setCardsLoaded(true);
+          if (includeTags) {
+            setTagsByNoteId(Object.fromEntries(entries.map(([id, , tags]) => [id, tags])));
+            setTagsLoaded(true);
           }
         } catch {
-          if (!cancelled) setError('Could not load card flags.');
+          if (!cancelled) setError('Could not load card data.');
         }
       };
       void load();
       return () => {
         cancelled = true;
       };
-    }, [notes]),
+    }, [notes, includeTags]),
   );
 
-  return { flagsByNoteId, loaded, error };
+  return { cardsByNoteId, tagsByNoteId, cardsLoaded, tagsLoaded, error };
 }
 
-/** Browse screen for one deck: search bar + subject/flag filter bars +
- *  tappable note cards. Tapping a card opens the read-only card preview;
- *  long-pressing a card opens the note preview (edit/delete) as the secondary
- *  action. Notes and flags reload on focus, so changes elsewhere are reflected
- *  here automatically. Filtering is client-side (single active subject/flag,
- *  or All = no filter for that dimension). */
+/** Browse screen for one deck: Anki-style DSL search bar + subject/flag
+ *  filter bars + tappable note cards. The search supports plain text,
+ *  "quoted phrases", subject:/flag:/is:/tag: terms, -negation, and ANDs
+ *  multiple terms (see src/utils/search-query.ts). Tapping a card opens the
+ *  read-only card preview; long-pressing a card opens the note preview
+ *  (edit/delete) as the secondary action. Notes and card data reload on
+ *  focus, so changes elsewhere are reflected here automatically. Filtering
+ *  is client-side (deck sizes are small): the subject chip, flag chip, and
+ *  parsed search terms all compose with AND. */
 export function BrowseScreen({ deckId }: { deckId: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
   const { notes, loading } = useDeckNotes(deckId);
-  const { flagsByNoteId, loaded: flagsLoaded, error: flagsError } = useNoteFlags(notes);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  /** Timestamp for `is:due` comparisons. Kept in state (refreshed by the
+   *  debounce timer and on focus) because Date.now() is impure and must
+   *  not be called during render. */
+  const [now, setNow] = useState(0);
   const [flagFilter, setFlagFilter] = useState<CardFlag | null>(null);
   const [subjectFilter, setSubjectFilter] = useState<Subject | null>(null);
 
+  // Debounce the raw input before parsing/applying, so filtering doesn't
+  // re-run (and tag data doesn't refetch) on every keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(query);
+      setNow(Date.now());
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Refresh the `is:due` reference time whenever the screen regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+    }, []),
+  );
+
+  const searchTerms = useMemo(() => parseSearchQuery(debouncedQuery), [debouncedQuery]);
+  const hasTagTerm = useMemo(
+    () => searchTerms.some((term) => term.type === 'tag'),
+    [searchTerms],
+  );
+  const needsCardData = useMemo(
+    () =>
+      flagFilter !== null ||
+      searchTerms.some((term) => term.type === 'flag' || term.type === 'state'),
+    [flagFilter, searchTerms],
+  );
+
+  const { cardsByNoteId, tagsByNoteId, cardsLoaded, tagsLoaded, error } = useNoteSearchData(
+    notes,
+    hasTagTerm,
+  );
+
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
     return notes.filter((note) => {
       if (subjectFilter !== null && note.subject !== subjectFilter) return false;
-      if (flagFilter !== null && (flagsByNoteId[note.id] ?? 0) !== flagFilter) return false;
-      if (needle.length === 0) return true;
-      return [note.question, ...note.options, note.explanation, String(note.answer)]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle);
+      const card = cardsByNoteId[note.id] ?? null;
+      if (flagFilter !== null && (card?.flags ?? 0) !== flagFilter) return false;
+      if (searchTerms.length === 0) return true;
+      return matchesSearchTerms(searchTerms, {
+        note,
+        card,
+        tags: tagsByNoteId[note.id] ?? [],
+        now,
+      });
     });
-  }, [notes, query, subjectFilter, flagFilter, flagsByNoteId]);
+  }, [notes, subjectFilter, flagFilter, searchTerms, cardsByNoteId, tagsByNoteId, now]);
 
   /** Tapping the active chip clears the filter back to All; tapping another
    *  chip switches to it — only one flag filter is ever active. */
@@ -121,8 +181,9 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
   );
 
   const filtersActive =
-    query.trim().length > 0 || flagFilter !== null || subjectFilter !== null;
-  const listLoading = loading || (flagFilter !== null && !flagsLoaded);
+    debouncedQuery.trim().length > 0 || flagFilter !== null || subjectFilter !== null;
+  const listLoading =
+    loading || (needsCardData && !cardsLoaded) || (hasTagTerm && !tagsLoaded);
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -134,7 +195,11 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
           contentContainerClassName="gap-4 px-5 pb-10 pt-6">
           {deck ? <AppText variant="subtitle">{deck.name}</AppText> : null}
 
-          <SearchBar value={query} onChangeText={setQuery} placeholder="Search notes" />
+          <SearchBar
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search notes — e.g. subject:MATH is:due"
+          />
 
           {notes.length > 0 ? (
             <ScrollView
@@ -195,7 +260,14 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
             </ScrollView>
           ) : null}
 
-          {flagsError ? <AppText variant="muted">{flagsError}</AppText> : null}
+          {error ? <AppText variant="muted">{error}</AppText> : null}
+
+          {filtersActive && !listLoading ? (
+            <AppText variant="muted" accessibilityLiveRegion="polite">
+              Showing {filtered.length} of {notes.length}{' '}
+              {notes.length === 1 ? 'note' : 'notes'}
+            </AppText>
+          ) : null}
 
           {listLoading ? (
             <AppText variant="muted">Loading notes…</AppText>

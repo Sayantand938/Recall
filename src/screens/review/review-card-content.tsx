@@ -15,7 +15,8 @@ export type ReviewCardContentProps = {
 
 /** Scrollable card body: question, tappable options, and — once answered —
  *  the verdict plus explanation. Option coloring derives from the note's
- *  correct answer and the user's pick. */
+ *  correct answer and the user's pick. Content fields render through
+ *  MarkdownText (Markdown + KaTeX math via $…$ / $$…$$). */
 export function ReviewCardContent({
   note,
   cardId,
@@ -36,16 +37,19 @@ export function ReviewCardContent({
       </PreviewWidget>
 
       <View className="gap-2">
-        {note.options.map((option, optionIndex) => (
-          <ReviewOption
-            key={`${cardId}-option-${optionIndex}`}
-            optionNumber={optionIndex + 1}
-            option={option}
-            state={optionState(optionIndex + 1)}
-            disabled={selectedAnswer !== null}
-            onPress={() => onSelectOption(optionIndex + 1)}
-          />
-        ))}
+        {note.options.map((option, optionIndex) => {
+          const optionNumber = optionIndex + 1;
+          return (
+            <ReviewOption
+              key={`${cardId}-option-${optionIndex}`}
+              optionNumber={optionNumber}
+              option={option}
+              state={optionState(optionNumber)}
+              disabled={selectedAnswer !== null}
+              onPress={() => onSelectOption(optionNumber)}
+            />
+          );
+        })}
       </View>
 
       {selectedAnswer !== null ? (
