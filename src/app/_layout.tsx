@@ -22,7 +22,7 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: colors.background },
         }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="deck/[id]" options={{ title: 'Deck preview' }} />
+        <Stack.Screen name="deck/[id]" options={{ headerShown: false }} />
         <Stack.Screen
           name="deck/[id]/add-note"
           options={{ title: 'Add note', presentation: 'modal' }}

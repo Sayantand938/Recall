@@ -26,11 +26,12 @@ function formatDateTime(ms: number | null): string {
 }
 
 /** Deck detail screen — borderless elevated design language (same as home
- *  deck cards). Hero deck name + kebab, stat card row (Total/New/Due with
- *  icons, Due highlighted when actionable), icon action buttons (Study Now /
- *  Browse), recent note preview with "View all" link, and an activity
- *  section with icon+label rows. No wireframe borders anywhere — elevation
- *  comes from surface contrast against the OLED background. */
+ *  deck cards). Custom header row (back + kebab, headerShown: false in
+ *  _layout), hero deck name below, stat card row (Total/New/Due with icons,
+ *  Due highlighted when actionable), icon action buttons (Study / Browse),
+ *  recent note preview with "View all" link, and an activity section with
+ *  icon+label rows. No wireframe borders anywhere — elevation comes from
+ *  surface contrast against the OLED background. */
 export function DeckPreviewScreen({ id }: { id: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === id));
   const loaded = useDeckStore((state) => state.loaded);
@@ -107,47 +108,58 @@ export function DeckPreviewScreen({ id }: { id: string }) {
         />
       ) : null}
 
-      <ScrollView contentContainerClassName="gap-5 px-5 pb-24 pt-4">
+      {/* Custom header: back button + kebab menu */}
+      <View className="flex-row items-center justify-between px-5 pt-2 pb-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => router.back()}
+          className="min-h-11 min-w-11 items-center justify-center rounded-button active:bg-surface-high">
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+        </Pressable>
+        {deck ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Deck actions"
+            accessibilityState={{ expanded: menuOpen }}
+            onPress={() => setMenuOpen((open) => !open)}
+            className="min-h-11 min-w-11 items-center justify-center rounded-button active:bg-surface-high">
+            <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* Kebab dropdown — borderless elevated, anchored below header */}
+      {menuOpen && deck ? (
+        <View className="absolute right-5 top-14 z-30 w-48 gap-1 rounded-widget bg-surface-elevated p-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Rename ${deck.name}`}
+            onPress={openRename}
+            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
+            <Ionicons name="create-outline" size={20} color={colors.textPrimary} />
+            <AppText variant="body">Rename</AppText>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${deck.name}`}
+            onPress={requestDelete}
+            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
+            <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
+            <AppText variant="body">Delete</AppText>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <ScrollView contentContainerClassName="gap-5 px-5 pb-24 pt-2">
         {!loaded ? (
           <AppText variant="muted">Loading deck…</AppText>
         ) : deck ? (
           <>
-            {/* Hero: deck name + kebab menu */}
-            <View className="flex-row items-center justify-between">
-              <AppText variant="title" numberOfLines={2} className="flex-1">
-                {deck.name}
-              </AppText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Deck actions"
-                accessibilityState={{ expanded: menuOpen }}
-                onPress={() => setMenuOpen((open) => !open)}
-                className="min-h-11 min-w-11 items-center justify-center rounded-button active:bg-surface-high">
-                <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-
-            {/* Kebab dropdown — borderless elevated */}
-            {menuOpen ? (
-              <View className="absolute right-5 top-16 z-30 w-48 gap-1 rounded-widget bg-surface-elevated p-2">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Rename ${deck.name}`}
-                  onPress={openRename}
-                  className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
-                  <Ionicons name="create-outline" size={20} color={colors.textPrimary} />
-                  <AppText variant="body">Rename</AppText>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${deck.name}`}
-                  onPress={requestDelete}
-                  className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
-                  <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
-                  <AppText variant="body">Delete</AppText>
-                </Pressable>
-              </View>
-            ) : null}
+            {/* Hero: deck name */}
+            <AppText variant="title" numberOfLines={2}>
+              {deck.name}
+            </AppText>
 
             {/* Stat cards row */}
             <View className="flex-row gap-3">
