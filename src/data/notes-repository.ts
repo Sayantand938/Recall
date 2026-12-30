@@ -17,6 +17,7 @@ export interface NotesRepository {
   getById(id: string): Promise<Note | null>;
   add(note: NewNote): Promise<Note>;
   update(id: string, note: NewNote): Promise<void>;
+  remove(id: string): Promise<void>;
 }
 
 class InMemoryNotesRepository implements NotesRepository {
@@ -40,6 +41,10 @@ class InMemoryNotesRepository implements NotesRepository {
 
   async update(id: string, note: NewNote): Promise<void> {
     this.notes = this.notes.map((entry) => (entry.id === id ? { ...note, id } : entry));
+  }
+
+  async remove(id: string): Promise<void> {
+    this.notes = this.notes.filter((entry) => entry.id !== id);
   }
 }
 

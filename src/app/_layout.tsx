@@ -36,6 +36,8 @@ export default function RootLayout() {
           name="deck/[id]/edit-note"
           options={{ title: 'Edit note', presentation: 'modal' }}
         />
+        <Stack.Screen name="deck/[id]/browse" options={{ title: 'Browse notes' }} />
+        <Stack.Screen name="deck/[id]/note/[noteId]" options={{ title: 'Note preview' }} />
       </Stack>
     </ThemeProvider>
   );

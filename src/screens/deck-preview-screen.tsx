@@ -36,6 +36,10 @@ export function DeckPreviewScreen({ id }: { id: string }) {
     router.push({ pathname: '/deck/[id]/add-note', params: { id } });
   }, [id]);
 
+  const openBrowse = useCallback(() => {
+    router.push({ pathname: '/deck/[id]/browse', params: { id } });
+  }, [id]);
+
   const openRename = useCallback(() => {
     setMenuOpen(false);
     router.push({ pathname: '/deck/edit', params: { id } });
@@ -151,7 +155,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                   <AppButton
                     label={label}
                     variant={index === 0 ? 'primary' : 'secondary'}
-                    onPress={noop}
+                    onPress={label === 'Browse' ? openBrowse : noop}
                   />
                 </View>
               ))}
