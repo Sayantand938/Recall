@@ -1,3 +1,4 @@
+import '@/polyfills/crypto';
 import '@/theme/interop';
 import '@/global.css';
 
