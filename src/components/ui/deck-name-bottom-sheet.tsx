@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
-  BottomSheet,
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetTextInput,
   BottomSheetView,
-  type BottomSheetMethods,
-} from '@expo/ui/community/bottom-sheet';
+  type BottomSheetBackdropProps,
+} from '@gorhom/bottom-sheet';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
-import { LabeledInput } from '@/components/ui/labeled-input';
 import { colors } from '@/theme/colors';
 
 export type DeckNameBottomSheetProps = {
@@ -19,14 +20,24 @@ export type DeckNameBottomSheetProps = {
   onClose: () => void;
 };
 
-/** Deck name prompt as a native bottom sheet (@expo/ui community BottomSheet)
- *  instead of a full-screen modal route. Used for both "create deck" (home
- *  FAB) and "rename deck" (deck preview kebab). The sheet starts closed
- *  (index -1) and the `visible` prop drives present()/close() imperatively;
- *  swipe-down or scrim-tap fires onClose so parent state stays in sync.
+/** Deck name prompt as a bottom sheet (@gorhom/bottom-sheet) instead of a
+ *  full-screen modal route. Used for both "create deck" (home FAB) and
+ *  "rename deck" (deck preview kebab).
  *
- *  Two snap points because Android maps a single snap point to full-height.
- *  Name state resets from `initialName` each time the sheet opens. */
+ *  Switched from @expo/ui/community/bottom-sheet because it does NOT handle
+ *  keyboard avoidance natively ("keyboard behavior accepted for API
+ *  compatibility but does not change behavior" — Expo docs). @gorhom provides
+ *  BottomSheetTextInput with built-in keyboard handling, plus NativeWind
+ *  className support on all sub-components.
+ *
+ *  BottomSheetModal (not BottomSheet) renders in a portal with a backdrop,
+ *  so it works from any screen without being clipped by parent views.
+ *  The `visible` prop drives present()/dismiss() imperatively; swipe-down
+ *  or backdrop-tap fires onClose so parent state stays in sync.
+ *
+ *  keyboardBehavior="interactive" lets the user drag the sheet while the
+ *  keyboard is open. keyboardBlurBehavior="restore" re-opens the sheet
+ *  after the keyboard dismisses. */
 export function DeckNameBottomSheet({
   visible,
   initialName = '',
@@ -34,7 +45,7 @@ export function DeckNameBottomSheet({
   onSave,
   onClose,
 }: DeckNameBottomSheetProps) {
-  const sheetRef = useRef<BottomSheetMethods>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof BottomSheetModal>>(null);
   const [name, setName] = useState(initialName);
   const [prevVisible, setPrevVisible] = useState(visible);
 
@@ -52,9 +63,24 @@ export function DeckNameBottomSheet({
     if (visible) {
       sheetRef.current?.present();
     } else {
-      sheetRef.current?.close();
+      sheetRef.current?.dismiss();
     }
   }, [visible]);
+
+  const snapPoints = useMemo(() => ['50%', '90%'], []);
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        disappearsOnIndex={-1}
+        appearsOnIndex={0}
+        opacity={0.6}
+        pressBehavior="close"
+      />
+    ),
+    [],
+  );
 
   const canSave = name.trim().length > 0;
 
@@ -65,22 +91,39 @@ export function DeckNameBottomSheet({
   };
 
   return (
-    <BottomSheet
+    <BottomSheetModal
       ref={sheetRef}
-      index={-1}
-      snapPoints={['50%', '90%']}
+      snapPoints={snapPoints}
       enablePanDownToClose
-      onClose={onClose}
-      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}>
+      onDismiss={onClose}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}
+      handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
+    >
       <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
         <AppText variant="subtitle">{submitLabel}</AppText>
-        <LabeledInput
-          label="Deck name"
-          value={name}
-          onChangeText={setName}
-          placeholder="Deck name"
-          autoFocus
-        />
+        <View className="gap-2">
+          <AppText variant="label">Deck name</AppText>
+          <BottomSheetTextInput
+            value={name}
+            onChangeText={setName}
+            placeholder="Deck name"
+            placeholderTextColor={colors.textMuted}
+            autoFocus
+            autoCorrect={false}
+            style={{
+              minHeight: 44,
+              borderRadius: 12,
+              backgroundColor: colors.surface,
+              paddingHorizontal: 12,
+              color: colors.textPrimary,
+              fontSize: 16,
+            }}
+          />
+        </View>
         <View className="flex-row gap-2 pt-2">
           <View className="flex-1">
             <AppButton label="Cancel" variant="secondary" onPress={onClose} />
@@ -95,6 +138,6 @@ export function DeckNameBottomSheet({
           </View>
         </View>
       </BottomSheetView>
-    </BottomSheet>
+    </BottomSheetModal>
   );
 }

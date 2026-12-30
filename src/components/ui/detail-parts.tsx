@@ -33,6 +33,7 @@ export function StatCard({
             ? 'text-2xl font-bold text-text-primary'
             : 'text-2xl font-semibold text-text-secondary'
         }
+        style={{ fontVariant: ['tabular-nums'] }}
       >
         {value}
       </AppText>

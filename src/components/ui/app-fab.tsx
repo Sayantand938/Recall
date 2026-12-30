@@ -16,7 +16,7 @@ export function AppFab({ onPress, accessibilityLabel }: AppFabProps) {
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      className="absolute bottom-6 right-5 h-14 w-14 items-center justify-center rounded-full bg-primary active:opacity-80">
+      className="absolute bottom-6 right-5 h-14 w-14 items-center justify-center rounded-full bg-primary active:scale-95">
       <Ionicons name="add" size={28} color={colors.onPrimary} />
     </Pressable>
   );

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import {
-  BottomSheet,
+  BottomSheetBackdrop,
+  BottomSheetModal,
   BottomSheetView,
-  type BottomSheetMethods,
-} from '@expo/ui/community/bottom-sheet';
+  type BottomSheetBackdropProps,
+} from '@gorhom/bottom-sheet';
 import { fsrs, State } from 'ts-fsrs';
 
 import { AppButton } from '@/components/ui/app-button';
@@ -39,28 +40,38 @@ function formatDateTime(ms: number | null): string {
 }
 
 /** Read-only FSRS state inspector for the current review card, presented
- *  as a native bottom sheet (@expo/ui community BottomSheet — SwiftUI
- *  sheet on iOS, Material3 ModalBottomSheet on Android) instead of an RN
- *  Modal. The sheet always starts closed (index -1) and the `visible` prop
- *  drives the imperative present()/close() ref methods; a swipe-down
- *  dismiss fires onClose so the parent state stays in sync.
+ *  as a bottom sheet (@gorhom/bottom-sheet). Switched from @expo/ui
+ *  community BottomSheet for consistent API, proper backdrop handling, and
+ *  NativeWind className support across all sub-components.
  *
- *  Two snap points because Android maps a single snap point to a
- *  full-height sheet: it presents partial (~50%) and can expand.
- *  Retrievability is the model's predicted recall probability right now;
- *  it is undefined for never-reviewed (New) cards. BottomSheetView takes
- *  plain style (it is not registered in theme/interop.ts), while the
- *  project's own primitives inside keep their className styling. */
+ *  Two snap points because a single snap point maps to full-height on some
+ *  Android versions. Retrievability is the model's predicted recall
+ *  probability right now; it is undefined for never-reviewed (New) cards. */
 export function CardInfoDialog({ visible, card, onClose }: CardInfoDialogProps) {
-  const sheetRef = useRef<BottomSheetMethods>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof BottomSheetModal>>(null);
 
   useEffect(() => {
     if (visible) {
       sheetRef.current?.present();
     } else {
-      sheetRef.current?.close();
+      sheetRef.current?.dismiss();
     }
   }, [visible]);
+
+  const snapPoints = useMemo(() => ['50%', '90%'], []);
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        disappearsOnIndex={-1}
+        appearsOnIndex={0}
+        opacity={0.6}
+        pressBehavior="close"
+      />
+    ),
+    [],
+  );
 
   const retrievability =
     card !== null && card.state !== State.New
@@ -85,13 +96,15 @@ export function CardInfoDialog({ visible, card, onClose }: CardInfoDialogProps) 
         ];
 
   return (
-    <BottomSheet
+    <BottomSheetModal
       ref={sheetRef}
-      index={-1}
-      snapPoints={['50%', '90%']}
+      snapPoints={snapPoints}
       enablePanDownToClose
-      onClose={onClose}
-      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}>
+      onDismiss={onClose}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}
+      handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
+    >
       <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
         <AppText variant="subtitle">Card info</AppText>
         <View className="gap-2">
@@ -106,6 +119,6 @@ export function CardInfoDialog({ visible, card, onClose }: CardInfoDialogProps) 
           <AppButton label="Close" variant="secondary" onPress={onClose} />
         </View>
       </BottomSheetView>
-    </BottomSheet>
+    </BottomSheetModal>
   );
 }

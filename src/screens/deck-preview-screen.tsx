@@ -129,24 +129,27 @@ export function DeckPreviewScreen({ id }: { id: string }) {
         ) : null}
       </View>
 
-      {/* Kebab dropdown — borderless elevated, anchored below header */}
+      {/* Kebab dropdown — higher elevation (surfaceHigh) to float above
+          content cards. Destructive action spatially separated by a
+          hairline divider (project is monochrome — no red allowed). */}
       {menuOpen && deck ? (
-        <View className="absolute right-5 top-14 z-30 w-48 gap-1 rounded-widget bg-surface-elevated p-2">
+        <View className="absolute right-5 top-14 z-30 w-48 rounded-widget bg-surface-high p-2">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Rename ${deck.name}`}
             onPress={openRename}
-            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
+            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-elevated">
             <Ionicons name="create-outline" size={20} color={colors.textPrimary} />
             <AppText variant="body">Rename</AppText>
           </Pressable>
+          <View className="mx-3 my-1 h-px bg-border" />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Delete ${deck.name}`}
             onPress={requestDelete}
-            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
-            <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
-            <AppText variant="body">Delete</AppText>
+            className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-elevated">
+            <Ionicons name="trash" size={20} color={colors.textPrimary} />
+            <AppText variant="body" className="font-semibold">Delete</AppText>
           </Pressable>
         </View>
       ) : null}
@@ -198,7 +201,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                     accessibilityRole="button"
                     accessibilityLabel="View all notes"
                     onPress={openBrowse}
-                    className="flex-row items-center gap-1 active:opacity-70">
+                    className="flex-row items-center gap-1 rounded-button px-2 py-1 active:bg-surface-high">
                     <AppText variant="small" className="text-text-secondary">
                       View all
                     </AppText>
@@ -217,7 +220,10 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                   </View>
                 </View>
               ) : (
-                <AppText variant="small">No notes yet — tap + to add one.</AppText>
+                <View className="items-center gap-2 py-4">
+                  <Ionicons name="document-text-outline" size={32} color={colors.textMuted} />
+                  <AppText variant="small">No notes yet — tap + to add one.</AppText>
+                </View>
               )}
             </PreviewWidget>
 

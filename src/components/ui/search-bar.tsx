@@ -9,12 +9,14 @@ export type SearchBarProps = {
   placeholder?: string;
 };
 
-/** Stub search field: filters the stub cards client-side. Minimum 44pt
- *  touch targets; icon/placeholder colors read from the token source. */
+/** Search field — borderless elevated (bg-surface-elevated against OLED
+ *  background, no wireframe border per native-slop #9). Clear button uses
+ *  surface-brighten press feedback (active:bg-surface-high) consistent with
+ *  the rest of the design language, not an opacity wash (#13). */
 export function SearchBar({ value, onChangeText, placeholder = 'Search cards' }: SearchBarProps) {
   return (
-    <View className="min-h-11 flex-row items-center gap-2 rounded-button border border-border bg-surface px-3">
-      <Ionicons name="search" size={20} color={colors.textSecondary} />
+    <View className="min-h-11 flex-row items-center gap-2 rounded-button bg-surface-elevated px-3">
+      <Ionicons name="search" size={20} color={colors.textMuted} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -29,7 +31,7 @@ export function SearchBar({ value, onChangeText, placeholder = 'Search cards' }:
           accessibilityRole="button"
           accessibilityLabel="Clear search"
           onPress={() => onChangeText('')}
-          className="min-h-11 min-w-11 items-center justify-center active:opacity-70">
+          className="min-h-11 min-w-11 items-center justify-center rounded-button active:bg-surface-high">
           <Ionicons name="close-circle" size={20} color={colors.textMuted} />
         </Pressable>
       ) : null}

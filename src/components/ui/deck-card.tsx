@@ -26,6 +26,7 @@ function Stat({
       <AppText variant="label">{label}</AppText>
       <AppText
         className={highlight && value > 0 ? 'text-xl font-bold text-text-primary' : 'text-xl font-semibold text-text-secondary'}
+        style={{ fontVariant: ['tabular-nums'] }}
       >
         {value}
       </AppText>

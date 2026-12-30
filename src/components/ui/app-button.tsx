@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 const variantClasses = {
-  primary: 'bg-primary active:opacity-80',
+  primary: 'bg-primary active:opacity-90',
   secondary: 'bg-surface-elevated active:bg-surface-high',
 } as const;
 

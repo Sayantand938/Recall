@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 
 import { AppFab } from '@/components/ui/app-fab';
@@ -9,6 +10,7 @@ import { DeckCardView } from '@/components/ui/deck-card';
 import { DeckNameBottomSheet } from '@/components/ui/deck-name-bottom-sheet';
 import { SearchBar } from '@/components/ui/search-bar';
 import { useDeckStore } from '@/store/deck-store';
+import { colors } from '@/theme/colors';
 
 export function HomeScreen() {
   const decks = useDeckStore((state) => state.decks);
@@ -70,23 +72,30 @@ export function HomeScreen() {
           contentContainerClassName="gap-4 px-5 pb-24 pt-6">
           <View className="gap-1">
             <AppText variant="title">Recall</AppText>
-            <AppText variant="small">Stub decks — tap + to add one, tap a deck to preview it.</AppText>
+            <AppText variant="small">Your flashcard decks</AppText>
           </View>
 
           <SearchBar value={query} onChangeText={setQuery} placeholder="Search decks" />
 
           {!loaded ? (
-            <AppText variant="muted">Loading stub decks…</AppText>
+            <AppText variant="muted">Loading decks…</AppText>
           ) : filtered.length > 0 ? (
             filtered.map((deck) => (
               <DeckCardView key={deck.id} deck={deck} onPress={() => openDeck(deck.id)} />
             ))
           ) : (
-            <AppText variant="muted">
-              {query.trim().length > 0
-                ? 'No decks match your search.'
-                : 'No decks yet. Tap + to add your first deck.'}
-            </AppText>
+            <View className="items-center gap-3 py-12">
+              <Ionicons
+                name={query.trim().length > 0 ? 'search-outline' : 'albums-outline'}
+                size={48}
+                color={colors.textMuted}
+              />
+              <AppText variant="small" className="text-center">
+                {query.trim().length > 0
+                  ? 'No decks match your search.'
+                  : 'No decks yet. Tap + to create your first deck.'}
+              </AppText>
+            </View>
           )}
         </ScrollView>
       </KeyboardAvoidingView>

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import {
-  BottomSheet,
+  BottomSheetBackdrop,
+  BottomSheetModal,
   BottomSheetView,
-  type BottomSheetMethods,
-} from '@expo/ui/community/bottom-sheet';
+  type BottomSheetBackdropProps,
+} from '@gorhom/bottom-sheet';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
@@ -20,20 +21,19 @@ export type ConfirmBottomSheetProps = {
   onCancel: () => void;
 };
 
-/** Bottom-sheet confirmation, the non-Modal counterpart of ConfirmDialog
- *  (dev-dna trap #20: RN Modal + keyboard traps and clashes with the OLED
- *  dark theme). Uses the @expo/ui community BottomSheet — native sheet on
- *  iOS/Android, dialog on web — started closed (index -1) and driven by
- *  the imperative present()/close() ref methods from the `visible` prop.
- *  A swipe-down or scrim-tap dismiss fires onCancel so parent state stays
- *  in sync.
+/** Bottom-sheet confirmation dialog (@gorhom/bottom-sheet). Replaces the
+ *  old @expo/ui community BottomSheet version — @gorhom provides proper
+ *  backdrop handling, NativeWind className support, and consistent behavior
+ *  across platforms.
  *
- *  No snapPoints: the sheet sizes to its content on both platforms
- *  (fit-to-contents), which suits a short title + message + buttons.
- *  Destructive emphasis stays monochrome per DESIGN.md — the explicit
- *  confirm label ("Delete") carries the semantics, same rationale as
- *  ConfirmDialog. BottomSheetView takes plain style (not registered in
- *  theme/interop.ts); the project's own primitives keep className. */
+ *  Uses BottomSheetModal (portal + backdrop) so it renders above all screen
+ *  content. The `visible` prop drives present()/dismiss() imperatively;
+ *  swipe-down or backdrop-tap fires onCancel so parent state stays in sync.
+ *
+ *  No snapPoints: the sheet sizes to its content (fit-to-contents), which
+ *  suits a short title + message + buttons. Destructive emphasis stays
+ *  monochrome per DESIGN.md — the explicit confirm label ("Delete") carries
+ *  the semantics. */
 export function ConfirmBottomSheet({
   visible,
   title,
@@ -43,23 +43,41 @@ export function ConfirmBottomSheet({
   onConfirm,
   onCancel,
 }: ConfirmBottomSheetProps) {
-  const sheetRef = useRef<BottomSheetMethods>(null);
+  const sheetRef = useRef<React.ComponentRef<typeof BottomSheetModal>>(null);
 
   useEffect(() => {
     if (visible) {
       sheetRef.current?.present();
     } else {
-      sheetRef.current?.close();
+      sheetRef.current?.dismiss();
     }
   }, [visible]);
 
+  const snapPoints = useMemo(() => ['40%'], []);
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        disappearsOnIndex={-1}
+        appearsOnIndex={0}
+        opacity={0.6}
+        pressBehavior="close"
+      />
+    ),
+    [],
+  );
+
   return (
-    <BottomSheet
+    <BottomSheetModal
       ref={sheetRef}
-      index={-1}
+      snapPoints={snapPoints}
       enablePanDownToClose
-      onClose={onCancel}
-      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}>
+      onDismiss={onCancel}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}
+      handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
+    >
       <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
         <AppText variant="subtitle">{title}</AppText>
         <AppText variant="small">{message}</AppText>
@@ -72,6 +90,6 @@ export function ConfirmBottomSheet({
           </View>
         </View>
       </BottomSheetView>
-    </BottomSheet>
+    </BottomSheetModal>
   );
 }

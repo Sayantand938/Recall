@@ -5,13 +5,30 @@ import '@/global.css';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 
 import { colors } from '@/theme/colors';
 
+/** Custom navigation theme matching the app's OLED black (#000000) exactly.
+ *  The default DarkTheme uses rgb(1,1,1) which causes a visible flash during
+ *  screen transitions on OLED displays. All colors match tokens.json. */
+const oledTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.background,
+    card: colors.background,
+    text: colors.textPrimary,
+    border: colors.border,
+    primary: colors.primary,
+  },
+};
+
 export default function RootLayout() {
   return (
-      <ThemeProvider value={DarkTheme}>
+      <ThemeProvider value={oledTheme}>
         <GestureHandlerRootView style={{ flex: 1 }}>
+          <BottomSheetModalProvider>
           <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -20,16 +37,17 @@ export default function RootLayout() {
           headerTitleStyle: { color: colors.textPrimary },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
+          animation: 'fade',
         }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="deck/[id]" options={{ headerShown: false }} />
         <Stack.Screen
           name="deck/[id]/add-note"
-          options={{ title: 'Add note', presentation: 'modal' }}
+          options={{ title: 'Add note', presentation: 'modal', animation: 'slide_from_bottom' }}
         />
         <Stack.Screen
           name="deck/[id]/edit-note"
-          options={{ title: 'Edit note', presentation: 'modal' }}
+          options={{ title: 'Edit note', presentation: 'modal', animation: 'slide_from_bottom' }}
         />
         <Stack.Screen name="deck/[id]/browse" options={{ title: 'Browse notes' }} />
         <Stack.Screen name="deck/[id]/note/[noteId]" options={{ title: 'Note preview' }} />
@@ -41,6 +59,7 @@ export default function RootLayout() {
         <Stack.Screen name="statistics" options={{ title: 'Statistics' }} />
         <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
+          </BottomSheetModalProvider>
         </GestureHandlerRootView>
       </ThemeProvider>
   );
