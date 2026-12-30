@@ -6,14 +6,20 @@ import { AppText } from './app-text';
 export type PreviewWidgetProps = {
   title: string;
   children: ReactNode;
+  action?: ReactNode;
 };
 
-/** Labeled widget shell for preview pages: a titled surface box.
- *  Content inside is real repository data. */
-export function PreviewWidget({ title, children }: PreviewWidgetProps) {
+/** Labeled section shell for preview/detail pages. Borderless elevated:
+ *  `surfaceElevated` against the OLED background provides elevation through
+ *  contrast alone (native-slop #9: no wireframe borders). Optional `action`
+ *  renders on the trailing edge of the title row (e.g. a "View all" link). */
+export function PreviewWidget({ title, children, action }: PreviewWidgetProps) {
   return (
-    <View className="gap-2 rounded-widget border border-border bg-surface px-4 py-4">
-      <AppText variant="label">{title}</AppText>
+    <View className="gap-3 rounded-widget bg-surface-elevated px-5 py-5">
+      <View className="flex-row items-center justify-between">
+        <AppText variant="label">{title}</AppText>
+        {action}
+      </View>
       {children}
     </View>
   );

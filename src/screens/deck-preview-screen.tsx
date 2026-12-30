@@ -9,16 +9,13 @@ import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
 import { ConfirmBottomSheet } from '@/components/ui/confirm-bottom-sheet';
 import { DeckNameBottomSheet } from '@/components/ui/deck-name-bottom-sheet';
+import { ActivityRow, StatCard } from '@/components/ui/detail-parts';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
 import { useDeckActivity } from '@/hooks/use-deck-activity';
 import { useDeckNotes } from '@/hooks/use-notes';
 import { useDeckStore } from '@/store/deck-store';
 import { colors } from '@/theme/colors';
-
-const stubButtons = ['Now', 'Due', 'Custom', 'Browse'] as const;
-
-function noop() {}
 
 function formatDateTime(ms: number | null): string {
   if (ms === null) return '—';
@@ -28,10 +25,12 @@ function formatDateTime(ms: number | null): string {
   }).format(new Date(ms));
 }
 
-/** Deck-preview page: kebab menu (Rename / Delete), real-data widgets
- *  (deck counts, latest note, card activity), 4 buttons (Now → new cards,
- *  Due → due cards, Custom stub for later, Browse), and a FAB that opens
- *  the add-note form. */
+/** Deck detail screen — borderless elevated design language (same as home
+ *  deck cards). Hero deck name + kebab, stat card row (Total/New/Due with
+ *  icons, Due highlighted when actionable), icon action buttons (Study Now /
+ *  Browse), recent note preview with "View all" link, and an activity
+ *  section with icon+label rows. No wireframe borders anywhere — elevation
+ *  comes from surface contrast against the OLED background. */
 export function DeckPreviewScreen({ id }: { id: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === id));
   const loaded = useDeckStore((state) => state.loaded);
@@ -58,13 +57,11 @@ export function DeckPreviewScreen({ id }: { id: string }) {
     router.push({ pathname: '/deck/[id]/browse', params: { id } });
   }, [id]);
 
-  const openNewReview = useCallback(() => {
-    router.push({ pathname: '/deck/[id]/review', params: { id, mode: 'new' } });
-  }, [id]);
-
-  const openDueReview = useCallback(() => {
-    router.push({ pathname: '/deck/[id]/review', params: { id, mode: 'due' } });
-  }, [id]);
+  const openStudy = useCallback(() => {
+    if (!deck) return;
+    const mode = deck.due > 0 ? 'due' : 'new';
+    router.push({ pathname: '/deck/[id]/review', params: { id, mode } });
+  }, [id, deck]);
 
   const openRename = useCallback(() => {
     setMenuOpen(false);
@@ -98,6 +95,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
   }, []);
 
   const lastNote = notes.length > 0 ? notes[notes.length - 1] : null;
+  const canStudy = deck ? deck.due > 0 || deck.newCount > 0 : false;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -109,117 +107,137 @@ export function DeckPreviewScreen({ id }: { id: string }) {
         />
       ) : null}
 
-      <View className="relative z-20 flex-row items-center justify-between px-5 pt-4">
-        <AppText variant="label">Deck</AppText>
-        {deck ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Deck actions"
-            accessibilityState={{ expanded: menuOpen }}
-            onPress={() => setMenuOpen((open) => !open)}
-            className="min-h-11 min-w-11 items-center justify-center active:opacity-70">
-            <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
-          </Pressable>
-        ) : null}
-        {menuOpen && deck ? (
-          <View className="absolute right-5 top-16 z-30 w-48 gap-1 rounded-card border border-border bg-surface-elevated p-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Rename ${deck.name}`}
-              onPress={openRename}
-              className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:opacity-70">
-              <Ionicons name="create-outline" size={20} color={colors.textPrimary} />
-              <AppText variant="body">Rename</AppText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${deck.name}`}
-              onPress={requestDelete}
-              className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:opacity-70">
-              <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
-              <AppText variant="body">Delete</AppText>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-24 pt-4">
+      <ScrollView contentContainerClassName="gap-5 px-5 pb-24 pt-4">
         {!loaded ? (
-          <AppText variant="muted">Loading stub deck…</AppText>
+          <AppText variant="muted">Loading deck…</AppText>
         ) : deck ? (
           <>
-            <AppText variant="title">{deck.name}</AppText>
+            {/* Hero: deck name + kebab menu */}
+            <View className="flex-row items-center justify-between">
+              <AppText variant="title" numberOfLines={2} className="flex-1">
+                {deck.name}
+              </AppText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Deck actions"
+                accessibilityState={{ expanded: menuOpen }}
+                onPress={() => setMenuOpen((open) => !open)}
+                className="min-h-11 min-w-11 items-center justify-center rounded-button active:bg-surface-high">
+                <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
+              </Pressable>
+            </View>
 
-            <PreviewWidget title="Deck details">
-              <AppText variant="small">{`Total cards: ${deck.total}`}</AppText>
-              <AppText variant="small">{`New: ${deck.newCount}`}</AppText>
-              <AppText variant="small">{`Due: ${deck.due}`}</AppText>
-              <AppText variant="small">{`Notes: ${notes.length}`}</AppText>
-            </PreviewWidget>
+            {/* Kebab dropdown — borderless elevated */}
+            {menuOpen ? (
+              <View className="absolute right-5 top-16 z-30 w-48 gap-1 rounded-widget bg-surface-elevated p-2">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Rename ${deck.name}`}
+                  onPress={openRename}
+                  className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
+                  <Ionicons name="create-outline" size={20} color={colors.textPrimary} />
+                  <AppText variant="body">Rename</AppText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${deck.name}`}
+                  onPress={requestDelete}
+                  className="min-h-11 flex-row items-center gap-3 rounded-button px-3 active:bg-surface-high">
+                  <Ionicons name="trash-outline" size={20} color={colors.textPrimary} />
+                  <AppText variant="body">Delete</AppText>
+                </Pressable>
+              </View>
+            ) : null}
 
-            <PreviewWidget title="Notes">
+            {/* Stat cards row */}
+            <View className="flex-row gap-3">
+              <StatCard icon="albums-outline" label="Total" value={deck.total} />
+              <StatCard icon="sparkles-outline" label="New" value={deck.newCount} />
+              <StatCard icon="time-outline" label="Due" value={deck.due} highlight />
+            </View>
+
+            {/* Action buttons */}
+            <View className="flex-row gap-3">
+              <View className="flex-1">
+                <AppButton
+                  label={deck.due > 0 ? `Study Due (${deck.due})` : deck.newCount > 0 ? `Learn New (${deck.newCount})` : 'Study'}
+                  variant="primary"
+                  disabled={!canStudy}
+                  onPress={openStudy}
+                  icon={<Ionicons name="play" size={16} color={colors.onPrimary} />}
+                />
+              </View>
+              <View className="flex-1">
+                <AppButton
+                  label="Browse"
+                  variant="secondary"
+                  onPress={openBrowse}
+                  icon={<Ionicons name="list" size={16} color={colors.textPrimary} />}
+                />
+              </View>
+            </View>
+
+            {/* Recent note preview */}
+            <PreviewWidget
+              title="Recent Note"
+              action={
+                notes.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="View all notes"
+                    onPress={openBrowse}
+                    className="flex-row items-center gap-1 active:opacity-70">
+                    <AppText variant="small" className="text-text-secondary">
+                      View all
+                    </AppText>
+                    <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+                  </Pressable>
+                ) : undefined
+              }>
               {lastNote ? (
-                <>
-                  <AppText variant="small">{`${notes.length} note(s) in this deck.`}</AppText>
-                  <MarkdownText>{lastNote.question}</MarkdownText>
-                  {lastNote.options.map((option, index) =>
-                    option.trim().length > 0 ? (
-                      <View key={`${lastNote.id}-option-${index}`} className="flex-row gap-2">
-                        <AppText variant="small">{`${index + 1}.`}</AppText>
-                        <View className="flex-1">
-                          <MarkdownText small>{option}</MarkdownText>
-                        </View>
-                      </View>
-                    ) : null,
-                  )}
-                  <AppText variant="small">{`Answer: ${lastNote.answer}`}</AppText>
-                  {lastNote.explanation.trim().length > 0 ? (
-                    <MarkdownText small>{lastNote.explanation}</MarkdownText>
-                  ) : null}
-                </>
+                <View className="gap-2">
+                  <MarkdownText small>{lastNote.question}</MarkdownText>
+                  <View className="flex-row items-center gap-2">
+                    <View className="rounded-chip bg-surface-high px-2 py-1">
+                      <AppText variant="label">{`Answer ${lastNote.answer}`}</AppText>
+                    </View>
+                    <AppText variant="muted">{`${notes.length} note${notes.length === 1 ? '' : 's'}`}</AppText>
+                  </View>
+                </View>
               ) : (
                 <AppText variant="small">No notes yet — tap + to add one.</AppText>
               )}
             </PreviewWidget>
 
+            {/* Activity */}
             <PreviewWidget title="Activity">
               {activity ? (
-                <>
-                  <AppText variant="small">{`New: ${activity.newCount} · Learning: ${activity.learningCount}`}</AppText>
-                  <AppText variant="small">{`Review: ${activity.reviewCount} · Relearning: ${activity.relearningCount}`}</AppText>
-                  <AppText variant="small">{`Total reviews: ${activity.totalReps} · Lapses: ${activity.totalLapses}`}</AppText>
-                  <AppText variant="small">{`Last reviewed: ${formatDateTime(activity.lastReviewAt)}`}</AppText>
-                  <AppText variant="small">{`Next due: ${formatDateTime(activity.nextDueAt)}`}</AppText>
-                </>
+                <View className="gap-3">
+                  <ActivityRow
+                    icon="stats-chart-outline"
+                    label="Reviews"
+                    value={`${activity.totalReps} reps · ${activity.totalLapses} lapses`}
+                  />
+                  <ActivityRow
+                    icon="time-outline"
+                    label="Last reviewed"
+                    value={formatDateTime(activity.lastReviewAt)}
+                  />
+                  <ActivityRow
+                    icon="calendar-outline"
+                    label="Next due"
+                    value={formatDateTime(activity.nextDueAt)}
+                  />
+                </View>
               ) : (
                 <AppText variant="muted">Loading activity…</AppText>
               )}
             </PreviewWidget>
-
-            <View className="flex-row gap-2 pt-2">
-              {stubButtons.map((label, index) => (
-                <View key={label} className="flex-1">
-                  <AppButton
-                    label={label}
-                    variant={index === 0 ? 'primary' : 'secondary'}
-                    onPress={
-                      label === 'Now'
-                        ? openNewReview
-                        : label === 'Due'
-                          ? openDueReview
-                          : label === 'Browse'
-                            ? openBrowse
-                            : noop
-                    }
-                  />
-                </View>
-              ))}
-            </View>
           </>
         ) : (
           <View className="gap-2">
             <AppText variant="subtitle">Deck not found</AppText>
-            <AppText variant="small">This stub deck does not exist. Head back and pick another.</AppText>
+            <AppText variant="small">This deck does not exist. Head back and pick another.</AppText>
           </View>
         )}
       </ScrollView>
