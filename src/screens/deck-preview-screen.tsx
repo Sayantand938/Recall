@@ -7,7 +7,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppButton } from '@/components/ui/app-button';
 import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ConfirmBottomSheet } from '@/components/ui/confirm-bottom-sheet';
+import { DeckNameBottomSheet } from '@/components/ui/deck-name-bottom-sheet';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
 import { useDeckActivity } from '@/hooks/use-deck-activity';
@@ -36,10 +37,12 @@ export function DeckPreviewScreen({ id }: { id: string }) {
   const loaded = useDeckStore((state) => state.loaded);
   const load = useDeckStore((state) => state.load);
   const deleteDeck = useDeckStore((state) => state.deleteDeck);
+  const renameDeck = useDeckStore((state) => state.renameDeck);
   const { notes } = useDeckNotes(id);
   const activity = useDeckActivity(id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
+  const [renameSheetVisible, setRenameSheetVisible] = useState(false);
 
   const reloadDecks = useCallback(() => {
     void load();
@@ -65,8 +68,19 @@ export function DeckPreviewScreen({ id }: { id: string }) {
 
   const openRename = useCallback(() => {
     setMenuOpen(false);
-    router.push({ pathname: '/deck/edit', params: { id } });
-  }, [id]);
+    setRenameSheetVisible(true);
+  }, []);
+
+  const handleRename = useCallback(
+    (name: string) => {
+      void renameDeck(id, name);
+    },
+    [renameDeck, id],
+  );
+
+  const closeRenameSheet = useCallback(() => {
+    setRenameSheetVisible(false);
+  }, []);
 
   const requestDelete = useCallback(() => {
     setMenuOpen(false);
@@ -212,13 +226,20 @@ export function DeckPreviewScreen({ id }: { id: string }) {
 
       {deck ? <AppFab accessibilityLabel="Add note" onPress={openAddNote} /> : null}
 
-      <ConfirmDialog
+      <DeckNameBottomSheet
+        visible={renameSheetVisible}
+        initialName={deck?.name ?? ''}
+        submitLabel="Rename deck"
+        onSave={handleRename}
+        onClose={closeRenameSheet}
+      />
+
+      <ConfirmBottomSheet
         visible={deleteConfirmVisible}
         title="Delete deck?"
         message={deck ? `"${deck.name}" will be removed.` : 'This deck will be removed.'}
         confirmLabel="Delete"
         cancelLabel="Cancel"
-        destructive
         onConfirm={handleDelete}
         onCancel={cancelDelete}
       />

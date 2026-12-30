@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
 import { DeckCardView } from '@/components/ui/deck-card';
+import { DeckNameBottomSheet } from '@/components/ui/deck-name-bottom-sheet';
 import { SearchBar } from '@/components/ui/search-bar';
 import { useDeckStore } from '@/store/deck-store';
 
@@ -13,8 +14,10 @@ export function HomeScreen() {
   const decks = useDeckStore((state) => state.decks);
   const loaded = useDeckStore((state) => state.loaded);
   const load = useDeckStore((state) => state.load);
+  const addDeck = useDeckStore((state) => state.addDeck);
   const [query, setQuery] = useState('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [newDeckSheetVisible, setNewDeckSheetVisible] = useState(false);
 
   const reloadDecks = useCallback(() => {
     void load();
@@ -43,7 +46,18 @@ export function HomeScreen() {
   }, []);
 
   const openNewDeck = useCallback(() => {
-    router.push('/deck/new');
+    setNewDeckSheetVisible(true);
+  }, []);
+
+  const handleCreateDeck = useCallback(
+    (name: string) => {
+      void addDeck(name);
+    },
+    [addDeck],
+  );
+
+  const closeNewDeckSheet = useCallback(() => {
+    setNewDeckSheetVisible(false);
   }, []);
 
   return (
@@ -78,6 +92,13 @@ export function HomeScreen() {
       </KeyboardAvoidingView>
 
       {keyboardVisible ? null : <AppFab accessibilityLabel="Add deck" onPress={openNewDeck} />}
+
+      <DeckNameBottomSheet
+        visible={newDeckSheetVisible}
+        submitLabel="Create deck"
+        onSave={handleCreateDeck}
+        onClose={closeNewDeckSheet}
+      />
     </SafeAreaView>
   );
 }

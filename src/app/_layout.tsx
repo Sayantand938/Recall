@@ -24,14 +24,6 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="deck/[id]" options={{ title: 'Deck preview' }} />
         <Stack.Screen
-          name="deck/new"
-          options={{ title: 'New deck', presentation: 'modal' }}
-        />
-        <Stack.Screen
-          name="deck/edit"
-          options={{ title: 'Rename deck', presentation: 'modal' }}
-        />
-        <Stack.Screen
           name="deck/[id]/add-note"
           options={{ title: 'Add note', presentation: 'modal' }}
         />
