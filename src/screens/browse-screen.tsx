@@ -7,10 +7,10 @@ import { AppText } from '@/components/ui/app-text';
 import { FlagIcon, type CardFlag } from '@/components/ui/card-flag-picker';
 import { NoteCardView } from '@/components/ui/note-card';
 import { SearchBar } from '@/components/ui/search-bar';
-import { cardRepository } from '@/data/card-repository';
 import type { Note } from '@/data/notes-repository';
 import { useDeckNotes } from '@/hooks/use-notes';
 import { useDeckStore } from '@/store/deck-store';
+import { useReviewStore } from '@/store/review-store';
 
 /** Flag filter chips: `null` = All (no flag filter), 0-7 = card flag values
  *  (0 = no flag, 1-7 = red … purple, same numbering as CardFlagPicker). */
@@ -35,28 +35,36 @@ const FLAG_FILTERS: { flag: CardFlag | null; label: string }[] = [
 function useNoteFlags(notes: Note[]) {
   const [flagsByNoteId, setFlagsByNoteId] = useState<Record<string, number>>({});
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      Promise.all(
-        notes.map(async (note) => {
-          const card = await cardRepository.getByNoteId(note.id);
-          return [note.id, card?.flags ?? 0] as const;
-        }),
-      ).then((entries) => {
-        if (!cancelled) {
-          setFlagsByNoteId(Object.fromEntries(entries));
-          setLoaded(true);
+      const load = async () => {
+        setError(null);
+        try {
+          const entries = await Promise.all(
+            notes.map(async (note) => {
+              const card = await useReviewStore.getState().getByNoteId(note.id);
+              return [note.id, card?.flags ?? 0] as const;
+            }),
+          );
+          if (!cancelled) {
+            setFlagsByNoteId(Object.fromEntries(entries));
+            setLoaded(true);
+          }
+        } catch {
+          if (!cancelled) setError('Could not load card flags.');
         }
-      });
+      };
+      void load();
       return () => {
         cancelled = true;
       };
     }, [notes]),
   );
 
-  return { flagsByNoteId, loaded };
+  return { flagsByNoteId, loaded, error };
 }
 
 /** Browse screen for one deck: search bar + flag filter bar + tappable note
@@ -67,7 +75,7 @@ function useNoteFlags(notes: Note[]) {
 export function BrowseScreen({ deckId }: { deckId: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
   const { notes, loading } = useDeckNotes(deckId);
-  const { flagsByNoteId, loaded: flagsLoaded } = useNoteFlags(notes);
+  const { flagsByNoteId, loaded: flagsLoaded, error: flagsError } = useNoteFlags(notes);
   const [query, setQuery] = useState('');
   const [flagFilter, setFlagFilter] = useState<CardFlag | null>(null);
 
@@ -137,6 +145,8 @@ export function BrowseScreen({ deckId }: { deckId: string }) {
               })}
             </ScrollView>
           ) : null}
+
+          {flagsError ? <AppText variant="muted">{flagsError}</AppText> : null}
 
           {listLoading ? (
             <AppText variant="muted">Loading notes…</AppText>

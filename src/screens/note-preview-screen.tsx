@@ -8,7 +8,7 @@ import { AppText } from '@/components/ui/app-text';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
-import { notesRepository } from '@/data/notes-repository';
+import { useNoteStore } from '@/store/note-store';
 import { useNote } from '@/hooks/use-notes';
 import { colors } from '@/theme/colors';
 
@@ -19,6 +19,7 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
   const { note, loading } = useNote(noteId);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const openEdit = useCallback(() => {
     setMenuOpen(false);
@@ -30,10 +31,15 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
     setDeleteConfirmVisible(true);
   }, []);
 
-  const handleDelete = useCallback(() => {
+  const handleDelete = useCallback(async () => {
     setDeleteConfirmVisible(false);
-    void notesRepository.remove(noteId);
-    router.back();
+    setDeleteError(null);
+    try {
+      await useNoteStore.getState().remove(noteId);
+      router.back();
+    } catch {
+      setDeleteError('Could not delete the note. Please try again.');
+    }
   }, [noteId]);
 
   const cancelDelete = useCallback(() => {
@@ -83,6 +89,12 @@ export function NotePreviewScreen({ deckId, noteId }: { deckId: string; noteId: 
           </View>
         ) : null}
       </View>
+
+      {deleteError ? (
+        <AppText variant="muted" className="px-5 pt-2">
+          {deleteError}
+        </AppText>
+      ) : null}
 
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-4">
         {loading ? (

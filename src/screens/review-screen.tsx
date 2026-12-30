@@ -6,10 +6,10 @@ import Animated from 'react-native-reanimated';
 import { router } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
-import { cardRepository, Rating, type ReviewMode } from '@/data/card-repository';
-import { revlogRepository } from '@/data/revlog-repository';
+import { Rating, type ReviewMode } from '@/data/card-repository';
 import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
+import { useReviewStore } from '@/store/review-store';
 
 import { ReviewCardContent } from './review/review-card-content';
 import { ReviewHeader } from './review/review-header';
@@ -111,7 +111,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
       const reviewedAt = new Date();
       try {
         await enqueueMutation(async () => {
-          await cardRepository.review(currentCard.id, rating, reviewedAt, durationMs);
+          await useReviewStore.getState().review(currentCard.id, rating, reviewedAt, durationMs);
         });
       } catch {
         reportError('Could not save the rating. Undo and try again.');
@@ -180,8 +180,8 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     setMenuOpen(false);
     try {
       await enqueueMutation(async () => {
-        await cardRepository.restore(card);
-        await revlogRepository.deleteById(entry.id);
+        await useReviewStore.getState().restore(card);
+        await useReviewStore.getState().deleteRevlogById(entry.id);
       });
     } catch {
       reportError('Could not undo the last session. Please try again.');
@@ -194,7 +194,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     setMenuOpen(false);
     try {
       await enqueueMutation(async () => {
-        await cardRepository.setSuspended(id, !suspended);
+        await useReviewStore.getState().setSuspended(id, !suspended);
       });
     } catch {
       reportError('Could not update the suspension. Please try again.');
@@ -211,7 +211,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
     goNext();
     try {
       await enqueueMutation(async () => {
-        await cardRepository.buryCard(cardId, tomorrow.getTime());
+        await useReviewStore.getState().buryCard(cardId, tomorrow.getTime());
       });
     } catch {
       reportError('Could not bury the card. Please try again.');
@@ -225,7 +225,7 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
       setFlagPickerOpen(false);
       try {
         await enqueueMutation(async () => {
-          await cardRepository.setFlags(cardId, flag);
+          await useReviewStore.getState().setFlags(cardId, flag);
         });
       } catch {
         reportError('Could not save the flag. Please try again.');

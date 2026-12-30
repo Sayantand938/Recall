@@ -16,7 +16,8 @@ import { AppText } from '@/components/ui/app-text';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LabeledInput } from '@/components/ui/labeled-input';
 import { PreviewWidget } from '@/components/ui/preview-widget';
-import { syncRepository, type SyncState } from '@/data/sync-repository';
+import { type SyncState } from '@/data/sync-repository';
+import { useSyncStore } from '@/store/sync-store';
 import { colors } from '@/theme/colors';
 import { parseChangeset, serializeChangeset } from '@/utils/sync-engine';
 
@@ -61,8 +62,8 @@ export function SyncScreen() {
     pending: number;
   } | null> => {
     try {
-      const state = await syncRepository.getSyncState();
-      const changes = await syncRepository.getChangesSince(state.lastSyncAt ?? 0);
+      const state = await useSyncStore.getState().getSyncState();
+      const changes = await useSyncStore.getState().getChangesSince(state.lastSyncAt ?? 0);
       return { state, pending: changes.length };
     } catch {
       return null;
@@ -101,7 +102,7 @@ export function SyncScreen() {
     setExportError(null);
     try {
       // sinceUsn = 0 → full export of every syncable row.
-      const changeset = await syncRepository.exportChangeset(0);
+      const changeset = await useSyncStore.getState().exportChangeset(0);
       setExportedJson(serializeChangeset(changeset));
       setExportedRowCount(changeset.rows.length);
     } catch (error) {
@@ -126,8 +127,8 @@ export function SyncScreen() {
     setImportResult(null);
     try {
       const changeset = parseChangeset(importText);
-      const result = await syncRepository.applyChangeset(changeset);
-      await syncRepository.setLastSyncAt(Date.now());
+      const result = await useSyncStore.getState().applyChangeset(changeset);
+      await useSyncStore.getState().setLastSyncAt(Date.now());
       setImportResult(result);
       setImportText('');
       await refresh();
@@ -144,7 +145,7 @@ export function SyncScreen() {
 
   const confirmReset = useCallback(async () => {
     setResetConfirmVisible(false);
-    await syncRepository.resetSyncState();
+    await useSyncStore.getState().resetSyncState();
     setResetFlash(true);
     await refresh();
   }, [refresh]);

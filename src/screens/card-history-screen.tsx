@@ -3,14 +3,16 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { State } from 'ts-fsrs';
+import { Rating, State } from 'ts-fsrs';
 
 import { AppText } from '@/components/ui/app-text';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
-import { cardRepository, Rating, type Card } from '@/data/card-repository';
-import { notesRepository, type Note } from '@/data/notes-repository';
-import { revlogRepository, type RevlogEntry } from '@/data/revlog-repository';
+import type { Card } from '@/data/card-repository';
+import type { Note } from '@/data/notes-repository';
+import type { RevlogEntry } from '@/data/revlog-repository';
+import { useNoteStore } from '@/store/note-store';
+import { useReviewStore } from '@/store/review-store';
 import { colors } from '@/theme/colors';
 
 const STATE_LABELS: Record<State, string> = {
@@ -63,25 +65,30 @@ export function CardHistoryScreen({ cardId, noteId }: { cardId: string; noteId: 
   const [card, setCard] = useState<Card | null>(null);
   const [entries, setEntries] = useState<RevlogEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      Promise.all([
-        notesRepository.getById(noteId),
-        cardRepository.getById(cardId),
-        revlogRepository.listByCard(cardId),
-      ])
-        .then(([loadedNote, loadedCard, loadedEntries]) => {
+      const load = async () => {
+        setLoadError(null);
+        try {
+          const [loadedNote, loadedCard, loadedEntries] = await Promise.all([
+            useNoteStore.getState().getById(noteId),
+            useReviewStore.getState().getById(cardId),
+            useReviewStore.getState().listByCard(cardId),
+          ]);
           if (cancelled) return;
           setNote(loadedNote);
           setCard(loadedCard);
           setEntries(loadedEntries);
-          setLoading(false);
-        })
-        .catch(() => {
+        } catch {
+          if (!cancelled) setLoadError('Could not load the review history. Please try again.');
+        } finally {
           if (!cancelled) setLoading(false);
-        });
+        }
+      };
+      void load();
       return () => {
         cancelled = true;
       };
@@ -108,6 +115,8 @@ export function CardHistoryScreen({ cardId, noteId }: { cardId: string; noteId: 
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10 pt-4">
         {loading ? (
           <AppText variant="muted">Loading history…</AppText>
+        ) : loadError ? (
+          <AppText variant="muted">{loadError}</AppText>
         ) : (
           <>
             <PreviewWidget title="Question">

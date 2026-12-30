@@ -33,7 +33,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Recall — project rules (dev-dna)
 
-This project follows the global guardrails in `../dev-dna/AGENTS.md` (v1.19,
+This project follows the global guardrails in `../dev-dna/AGENTS.md` (v1.23,
 detail in `../dev-dna/docs/`). This file wins on conflict; otherwise dev-dna
 applies. Project-specific notes only — never copy dev-dna rules in here.
 
@@ -43,9 +43,14 @@ applies. Project-specific notes only — never copy dev-dna rules in here.
 - **Styling:** NativeWind v4 `className` first (see `../dev-dna/docs/ui-styling.md`).
   Register third-party components in `src/theme/interop.ts` before giving
   them a `className`.
-- **Data:** screens call the zustand store in `src/store/` only; persistence
+- **Data:** screens call the zustand stores in `src/store/` only; persistence
   sits behind the SQLite repositories in `src/data/` (`decks`, `notes`,
   FSRS `cards` — one card generated per note; see `database.ts`).
+  Store files (the only UI-layer files allowed to import repositories):
+  `deck-store.ts`, `note-store.ts`, `review-store.ts`, `settings-store.ts`,
+  `stats-store.ts`, `sync-store.ts`. Screens use `useXStore.getState().method()`
+  for async actions. Type/constant imports from `@/data/` are fine;
+  repository instance imports are not.
 - **CNG:** never edit `android/` or `ios/` by hand; configure in `app.json`.
 
 <!-- BEGIN EXPO AGENT CLI MANAGED BLOCK -->

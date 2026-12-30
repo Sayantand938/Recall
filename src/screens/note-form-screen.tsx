@@ -6,7 +6,8 @@ import { router } from 'expo-router';
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { LabeledInput } from '@/components/ui/labeled-input';
-import { notesRepository, type Note } from '@/data/notes-repository';
+import type { Note } from '@/data/notes-repository';
+import { useNoteStore } from '@/store/note-store';
 
 const optionLabels = ['Option 1', 'Option 2', 'Option 3', 'Option 4'] as const;
 
@@ -30,6 +31,7 @@ function NoteForm({ deckId, note }: NoteFormProps) {
   const [options, setOptions] = useState<string[]>(note?.options ?? ['', '', '', '']);
   const [answerText, setAnswerText] = useState(note ? String(note.answer) : '');
   const [explanation, setExplanation] = useState(note?.explanation ?? '');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const answer = parseAnswer(answerText);
   const canSave =
@@ -41,7 +43,7 @@ function NoteForm({ deckId, note }: NoteFormProps) {
     setOptions((current) => current.map((entry, i) => (i === index ? value : entry)));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!canSave) return;
     const tuple: [string, string, string, string] = [
       options[0] ?? '',
@@ -56,12 +58,17 @@ function NoteForm({ deckId, note }: NoteFormProps) {
       answer,
       explanation: explanation.trim(),
     };
-    if (note) {
-      void notesRepository.update(note.id, draft);
-    } else {
-      void notesRepository.add(draft);
+    setSaveError(null);
+    try {
+      if (note) {
+        await useNoteStore.getState().update(note.id, draft);
+      } else {
+        await useNoteStore.getState().add(draft);
+      }
+      router.back();
+    } catch {
+      setSaveError('Could not save the note. Please try again.');
     }
-    router.back();
   };
 
   return (
@@ -112,6 +119,7 @@ function NoteForm({ deckId, note }: NoteFormProps) {
             multiline
           />
 
+          {saveError ? <AppText variant="muted">{saveError}</AppText> : null}
           <AppButton
             label={note ? 'Save changes' : 'Save note'}
             variant="primary"
@@ -129,13 +137,23 @@ function NoteForm({ deckId, note }: NoteFormProps) {
  *  note and mounts the same form in edit mode. */
 export function NoteFormScreen({ deckId, noteId }: { deckId: string; noteId?: string }) {
   const [note, setNote] = useState<Note | null | undefined>(undefined);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (!noteId) return;
     let cancelled = false;
-    notesRepository.getById(noteId).then((found) => {
-      if (!cancelled) setNote(found);
-    });
+    const load = async () => {
+      try {
+        const found = await useNoteStore.getState().getById(noteId);
+        if (!cancelled) setNote(found);
+      } catch {
+        if (!cancelled) {
+          setLoadError(true);
+          setNote(null);
+        }
+      }
+    };
+    void load();
     return () => {
       cancelled = true;
     };
@@ -149,6 +167,14 @@ export function NoteFormScreen({ deckId, noteId }: { deckId: string; noteId?: st
     return (
       <SafeAreaView className="flex-1 bg-background px-5 pt-6">
         <AppText variant="muted">Loading stub note…</AppText>
+      </SafeAreaView>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <SafeAreaView className="flex-1 bg-background px-5 pt-6">
+        <AppText variant="muted">Could not load the note. Go back and try again.</AppText>
       </SafeAreaView>
     );
   }

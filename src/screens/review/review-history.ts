@@ -1,5 +1,6 @@
-import { cardRepository, type Card } from '@/data/card-repository';
-import { revlogRepository, type RevlogEntry } from '@/data/revlog-repository';
+import type { Card } from '@/data/card-repository';
+import type { RevlogEntry } from '@/data/revlog-repository';
+import { useReviewStore } from '@/store/review-store';
 
 /** One graded answer in the current session, kept so it can be undone. */
 export type HistoryEntry = {
@@ -29,6 +30,6 @@ export function parseCardSnapshot(entry: RevlogEntry): Card | null {
 /** Inverse of a graded answer: restore the card snapshot and remove the
  *  revlog entry the answer wrote. */
 export async function restoreHistoryEntry(entry: HistoryEntry): Promise<void> {
-  await cardRepository.restore(entry.card);
-  await revlogRepository.deleteLastByCard(entry.card.id);
+  await useReviewStore.getState().restore(entry.card);
+  await useReviewStore.getState().deleteLastRevlogByCard(entry.card.id);
 }

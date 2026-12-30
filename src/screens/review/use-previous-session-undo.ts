@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { revlogRepository } from '@/data/revlog-repository';
+import { useReviewStore } from '@/store/review-store';
 import { parseCardSnapshot, type PreviousSessionUndo } from './review-history';
 
 /** Finds the most recent review from before this screen session opened and
@@ -14,7 +14,7 @@ export function usePreviousSessionUndo(onError: (message: string) => void) {
     let cancelled = false;
     const load = async () => {
       try {
-        const entries = await revlogRepository.listRecentGlobal(50);
+        const entries = await useReviewStore.getState().listRecentGlobal(50);
         if (cancelled) return;
         for (const entry of entries) {
           if (entry.reviewedAt >= sessionStartedAt) continue;

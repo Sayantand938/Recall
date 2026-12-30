@@ -11,11 +11,11 @@ import {
   ACTIVITY_DAYS,
   FORECAST_DAYS,
   MATURE_SCHEDULED_DAYS,
-  statsRepository,
   type DayCount,
   type StatsSummary,
 } from '@/data/stats-repository';
 import { useDeckStore } from '@/store/deck-store';
+import { useStatsStore } from '@/store/stats-store';
 import { colors } from '@/theme/colors';
 
 const RATING_ROWS = [
@@ -60,7 +60,7 @@ type StatsResult = { scope: string; stats: StatsSummary };
  *  average review time, mature cards), a reviews-by-rating bar chart, a
  *  7/30-day review activity list, and an upcoming-due forecast. Shows one
  *  deck when deckId is given, otherwise all decks. Data loads on mount
- *  from statsRepository. */
+ *  from the stats store. */
 export function StatisticsScreen({ deckId }: { deckId?: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
   const scope = deckId ?? '';
@@ -70,7 +70,8 @@ export function StatisticsScreen({ deckId }: { deckId?: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    statsRepository
+    useStatsStore
+      .getState()
       .getStats(deckId)
       .then((loaded) => {
         if (!cancelled) setResult({ scope, stats: loaded });

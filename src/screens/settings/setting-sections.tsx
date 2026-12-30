@@ -8,9 +8,9 @@ import {
   normalizeSteps,
   SETTING_DEFAULTS,
   SETTING_RANGES,
-  settingsRepository,
   type LeechAction,
 } from '@/data/settings-repository';
+import { useSettingsStore } from '@/store/settings-store';
 
 import {
   parseWholeNumber,
@@ -24,53 +24,54 @@ export const MAX_RETENTION_PERCENT = 97;
 /** Field adapters binding each setting to the generic edit cycle. Kept at
  *  module scope so their function identities stay stable across renders. */
 export const retentionField: SettingFieldOptions<number> = {
-  load: async () => Math.round((await settingsRepository.getDesiredRetention()) * 100),
-  save: (percent) => settingsRepository.setDesiredRetention(percent / 100),
+  load: async () =>
+    Math.round((await useSettingsStore.getState().getDesiredRetention()) * 100),
+  save: (percent) => useSettingsStore.getState().setDesiredRetention(percent / 100),
   toInput: (percent) => String(percent),
   fromInput: (input) => parseWholeNumber(input, MIN_RETENTION_PERCENT, MAX_RETENTION_PERCENT),
 };
 
 export const learningStepsField: SettingFieldOptions<string> = {
-  load: () => settingsRepository.getLearningSteps(),
-  save: (steps) => settingsRepository.setLearningSteps(steps),
+  load: () => useSettingsStore.getState().getLearningSteps(),
+  save: (steps) => useSettingsStore.getState().setLearningSteps(steps),
   toInput: (steps) => steps,
   fromInput: (input) => normalizeSteps(input),
 };
 
 export const relearningStepsField: SettingFieldOptions<string> = {
-  load: () => settingsRepository.getRelearningSteps(),
-  save: (steps) => settingsRepository.setRelearningSteps(steps),
+  load: () => useSettingsStore.getState().getRelearningSteps(),
+  save: (steps) => useSettingsStore.getState().setRelearningSteps(steps),
   toInput: (steps) => steps,
   fromInput: (input) => normalizeSteps(input),
 };
 
 export const maximumIntervalField: SettingFieldOptions<number> = {
-  load: () => settingsRepository.getMaximumInterval(),
-  save: (days) => settingsRepository.setMaximumInterval(days),
+  load: () => useSettingsStore.getState().getMaximumInterval(),
+  save: (days) => useSettingsStore.getState().setMaximumInterval(days),
   toInput: (days) => String(days),
   fromInput: (input) =>
     parseWholeNumber(input, SETTING_RANGES.maximumInterval.min, SETTING_RANGES.maximumInterval.max),
 };
 
 export const leechThresholdField: SettingFieldOptions<number> = {
-  load: () => settingsRepository.getLeechThreshold(),
-  save: (n) => settingsRepository.setLeechThreshold(n),
+  load: () => useSettingsStore.getState().getLeechThreshold(),
+  save: (n) => useSettingsStore.getState().setLeechThreshold(n),
   toInput: (n) => String(n),
   fromInput: (input) =>
     parseWholeNumber(input, SETTING_RANGES.leechThreshold.min, SETTING_RANGES.leechThreshold.max),
 };
 
 export const dailyNewLimitField: SettingFieldOptions<number> = {
-  load: () => settingsRepository.getDailyNewLimit(),
-  save: (n) => settingsRepository.setDailyNewLimit(n),
+  load: () => useSettingsStore.getState().getDailyNewLimit(),
+  save: (n) => useSettingsStore.getState().setDailyNewLimit(n),
   toInput: (n) => String(n),
   fromInput: (input) =>
     parseWholeNumber(input, SETTING_RANGES.dailyNewLimit.min, SETTING_RANGES.dailyNewLimit.max),
 };
 
 export const dailyReviewLimitField: SettingFieldOptions<number> = {
-  load: () => settingsRepository.getDailyReviewLimit(),
-  save: (n) => settingsRepository.setDailyReviewLimit(n),
+  load: () => useSettingsStore.getState().getDailyReviewLimit(),
+  save: (n) => useSettingsStore.getState().setDailyReviewLimit(n),
   toInput: (n) => String(n),
   fromInput: (input) =>
     parseWholeNumber(input, SETTING_RANGES.dailyReviewLimit.min, SETTING_RANGES.dailyReviewLimit.max),
@@ -158,7 +159,7 @@ export function LeechActionSection() {
 
   useEffect(() => {
     let cancelled = false;
-    settingsRepository
+    useSettingsStore.getState()
       .getLeechAction()
       .then((value) => {
         if (cancelled) return;
@@ -183,7 +184,7 @@ export function LeechActionSection() {
   const handleSaveAction = () => {
     if (!actionDirty || actionSaving) return;
     setActionSaving(true);
-    void settingsRepository
+    void useSettingsStore.getState()
       .setLeechAction(selectedAction)
       .then(() => {
         setPersistedAction(selectedAction);
