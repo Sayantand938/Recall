@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 
 import { AppText } from '@/components/ui/app-text';
 import { CardInfoDialog } from '@/components/ui/card-info-dialog';
-import { ConfirmBottomSheet } from '@/components/ui/confirm-bottom-sheet';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Rating, type ReviewMode } from '@/data/card-repository';
 import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
@@ -420,12 +420,13 @@ export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: 
         onClose={() => setCardInfoOpen(false)}
       />
 
-      <ConfirmBottomSheet
+      <ConfirmDialog
         visible={deleteConfirmOpen}
         title="Delete note?"
         message="This note and its card will be removed, and the review session will end."
         confirmLabel="Delete"
         cancelLabel="Cancel"
+        destructive
         onConfirm={handleDeleteNote}
         onCancel={() => setDeleteConfirmOpen(false)}
       />

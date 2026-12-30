@@ -7,8 +7,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { AppButton } from '@/components/ui/app-button';
 import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
-import { ConfirmBottomSheet } from '@/components/ui/confirm-bottom-sheet';
-import { DeckNameBottomSheet } from '@/components/ui/deck-name-bottom-sheet';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DeckNameDialog } from '@/components/ui/deck-name-dialog';
 import { ActivityRow, StatCard } from '@/components/ui/detail-parts';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
@@ -262,7 +262,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
 
       {deck ? <AppFab accessibilityLabel="Add note" onPress={openAddNote} /> : null}
 
-      <DeckNameBottomSheet
+      <DeckNameDialog
         visible={renameSheetVisible}
         initialName={deck?.name ?? ''}
         submitLabel="Rename deck"
@@ -270,12 +270,13 @@ export function DeckPreviewScreen({ id }: { id: string }) {
         onClose={closeRenameSheet}
       />
 
-      <ConfirmBottomSheet
+      <ConfirmDialog
         visible={deleteConfirmVisible}
         title="Delete deck?"
         message={deck ? `"${deck.name}" will be removed.` : 'This deck will be removed.'}
         confirmLabel="Delete"
         cancelLabel="Cancel"
+        destructive
         onConfirm={handleDelete}
         onCancel={cancelDelete}
       />

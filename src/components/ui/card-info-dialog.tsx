@@ -1,18 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { View } from 'react-native';
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetView,
-  type BottomSheetBackdropProps,
-} from '@gorhom/bottom-sheet';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { fsrs, State } from 'ts-fsrs';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import type { Card } from '@/data/card-repository';
 import { toFsrsCard } from '@/data/card-types';
-import { colors } from '@/theme/colors';
 
 export type CardInfoDialogProps = {
   visible: boolean;
@@ -40,39 +32,14 @@ function formatDateTime(ms: number | null): string {
 }
 
 /** Read-only FSRS state inspector for the current review card, presented
- *  as a bottom sheet (@gorhom/bottom-sheet). Switched from @expo/ui
- *  community BottomSheet for consistent API, proper backdrop handling, and
- *  NativeWind className support across all sub-components.
+ *  as a centered Modal dialog (reverted from @gorhom/bottom-sheet, which
+ *  never rendered on this app's stack). Follows the ConfirmDialog pattern:
+ *  transparent fade Modal, backdrop Pressable as sibling of the card.
  *
- *  Two snap points because a single snap point maps to full-height on some
- *  Android versions. Retrievability is the model's predicted recall
- *  probability right now; it is undefined for never-reviewed (New) cards. */
+ *  Retrievability is the model's predicted recall probability right now;
+ *  it is undefined for never-reviewed (New) cards. The rows list scrolls
+ *  on short screens. */
 export function CardInfoDialog({ visible, card, onClose }: CardInfoDialogProps) {
-  const sheetRef = useRef<React.ComponentRef<typeof BottomSheetModal>>(null);
-
-  useEffect(() => {
-    if (visible) {
-      sheetRef.current?.present();
-    } else {
-      sheetRef.current?.dismiss();
-    }
-  }, [visible]);
-
-  const snapPoints = useMemo(() => ['50%', '90%'], []);
-
-  const renderBackdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...props}
-        disappearsOnIndex={-1}
-        appearsOnIndex={0}
-        opacity={0.6}
-        pressBehavior="close"
-      />
-    ),
-    [],
-  );
-
   const retrievability =
     card !== null && card.state !== State.New
       ? scheduler.retrievability(toFsrsCard(card), new Date())
@@ -96,29 +63,36 @@ export function CardInfoDialog({ visible, card, onClose }: CardInfoDialogProps) 
         ];
 
   return (
-    <BottomSheetModal
-      ref={sheetRef}
-      snapPoints={snapPoints}
-      enablePanDownToClose
-      onDismiss={onClose}
-      backdropComponent={renderBackdrop}
-      backgroundStyle={{ backgroundColor: colors.surfaceElevated }}
-      handleIndicatorStyle={{ backgroundColor: colors.textMuted }}
-    >
-      <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
-        <AppText variant="subtitle">Card info</AppText>
-        <View className="gap-2">
-          {rows.map((row) => (
-            <View key={row.label} className="flex-row items-center justify-between gap-4">
-              <AppText variant="muted">{row.label}</AppText>
-              <AppText>{row.value}</AppText>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}>
+      <View className="flex-1 items-center justify-center px-8">
+        <Pressable
+          accessibilityLabel="Dismiss dialog"
+          onPress={onClose}
+          className="absolute inset-0 bg-background opacity-70"
+        />
+        <View className="max-h-[80%] w-full max-w-sm gap-3 rounded-card border border-border bg-surface-elevated p-5">
+          <AppText variant="subtitle">Card info</AppText>
+          <ScrollView className="gap-2" bounces={false}>
+            <View className="gap-2">
+              {rows.map((row) => (
+                <View key={row.label} className="flex-row items-center justify-between gap-4">
+                  <AppText variant="muted">{row.label}</AppText>
+                  <AppText>{row.value}</AppText>
+                </View>
+              ))}
             </View>
-          ))}
+          </ScrollView>
+          <View className="pt-2">
+            <AppButton label="Close" variant="secondary" onPress={onClose} />
+          </View>
         </View>
-        <View className="pt-2">
-          <AppButton label="Close" variant="secondary" onPress={onClose} />
-        </View>
-      </BottomSheetView>
-    </BottomSheetModal>
+      </View>
+    </Modal>
   );
 }
