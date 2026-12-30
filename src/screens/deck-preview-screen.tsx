@@ -9,6 +9,7 @@ import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
+import { useDeckActivity } from '@/hooks/use-deck-activity';
 import { useDeckNotes } from '@/hooks/use-notes';
 import { useDeckStore } from '@/store/deck-store';
 import { colors } from '@/theme/colors';
@@ -17,8 +18,17 @@ const stubButtons = ['Now', 'Due', 'Custom', 'Browse'] as const;
 
 function noop() {}
 
-/** Stub deck-preview page: kebab menu (Rename / Delete), stub widgets,
- *  4 buttons (Now → review, Due/Custom stubs, Browse), and a FAB that opens
+function formatDateTime(ms: number | null): string {
+  if (ms === null) return '—';
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(ms));
+}
+
+/** Deck-preview page: kebab menu (Rename / Delete), real-data widgets
+ *  (deck counts, latest note, card activity), 4 buttons (Now → new cards,
+ *  Due → due cards, Custom stub for later, Browse), and a FAB that opens
  *  the add-note form. */
 export function DeckPreviewScreen({ id }: { id: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === id));
@@ -26,6 +36,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
   const load = useDeckStore((state) => state.load);
   const deleteDeck = useDeckStore((state) => state.deleteDeck);
   const { notes } = useDeckNotes(id);
+  const activity = useDeckActivity(id);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const reloadDecks = useCallback(() => {
@@ -42,8 +53,12 @@ export function DeckPreviewScreen({ id }: { id: string }) {
     router.push({ pathname: '/deck/[id]/browse', params: { id } });
   }, [id]);
 
-  const openReview = useCallback(() => {
-    router.push({ pathname: '/deck/[id]/review', params: { id } });
+  const openNewReview = useCallback(() => {
+    router.push({ pathname: '/deck/[id]/review', params: { id, mode: 'new' } });
+  }, [id]);
+
+  const openDueReview = useCallback(() => {
+    router.push({ pathname: '/deck/[id]/review', params: { id, mode: 'due' } });
   }, [id]);
 
   const openRename = useCallback(() => {
@@ -120,13 +135,14 @@ export function DeckPreviewScreen({ id }: { id: string }) {
           <>
             <AppText variant="title">{deck.name}</AppText>
 
-            <PreviewWidget title="Deck details (stub widget)">
-              <AppText variant="small">{`Total: ${deck.total}`}</AppText>
+            <PreviewWidget title="Deck details">
+              <AppText variant="small">{`Total cards: ${deck.total}`}</AppText>
               <AppText variant="small">{`New: ${deck.newCount}`}</AppText>
               <AppText variant="small">{`Due: ${deck.due}`}</AppText>
+              <AppText variant="small">{`Notes: ${notes.length}`}</AppText>
             </PreviewWidget>
 
-            <PreviewWidget title="Notes (stub widget)">
+            <PreviewWidget title="Notes">
               {lastNote ? (
                 <>
                   <AppText variant="small">{`${notes.length} note(s) in this deck.`}</AppText>
@@ -151,8 +167,18 @@ export function DeckPreviewScreen({ id }: { id: string }) {
               )}
             </PreviewWidget>
 
-            <PreviewWidget title="Activity (stub widget)">
-              <AppText variant="small">Stub activity widget placeholder.</AppText>
+            <PreviewWidget title="Activity">
+              {activity ? (
+                <>
+                  <AppText variant="small">{`New: ${activity.newCount} · Learning: ${activity.learningCount}`}</AppText>
+                  <AppText variant="small">{`Review: ${activity.reviewCount} · Relearning: ${activity.relearningCount}`}</AppText>
+                  <AppText variant="small">{`Total reviews: ${activity.totalReps} · Lapses: ${activity.totalLapses}`}</AppText>
+                  <AppText variant="small">{`Last reviewed: ${formatDateTime(activity.lastReviewAt)}`}</AppText>
+                  <AppText variant="small">{`Next due: ${formatDateTime(activity.nextDueAt)}`}</AppText>
+                </>
+              ) : (
+                <AppText variant="muted">Loading activity…</AppText>
+              )}
             </PreviewWidget>
 
             <View className="flex-row gap-2 pt-2">
@@ -162,7 +188,13 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                     label={label}
                     variant={index === 0 ? 'primary' : 'secondary'}
                     onPress={
-                      label === 'Now' ? openReview : label === 'Browse' ? openBrowse : noop
+                      label === 'Now'
+                        ? openNewReview
+                        : label === 'Due'
+                          ? openDueReview
+                          : label === 'Browse'
+                            ? openBrowse
+                            : noop
                     }
                   />
                 </View>

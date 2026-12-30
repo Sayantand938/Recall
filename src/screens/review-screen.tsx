@@ -15,7 +15,7 @@ import { AppText } from '@/components/ui/app-text';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
 import { ReviewOption, type ReviewOptionState } from '@/components/ui/review-option';
-import { cardRepository, Rating } from '@/data/card-repository';
+import { cardRepository, Rating, type ReviewMode } from '@/data/card-repository';
 import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
 
@@ -34,9 +34,9 @@ const gradeButtons: { label: string; rating: Rating; variant: 'primary' | 'secon
  *  feedback and reveals the explanation; grading Again/Hard/Good/Easy
  *  reschedules the card via the FSRS scheduler and advances. Swipe left
  *  (touch) or Space (web/desktop) skips to the next card ungraded. */
-export function ReviewScreen({ deckId }: { deckId: string }) {
+export function ReviewScreen({ deckId, mode = 'all' }: { deckId: string; mode?: ReviewMode }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
-  const { queue, loading } = useReviewQueue(deckId);
+  const { queue, loading } = useReviewQueue(deckId, mode);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [grades, setGrades] = useState<Record<string, Rating>>({});
@@ -157,7 +157,9 @@ export function ReviewScreen({ deckId }: { deckId: string }) {
     <SafeAreaView className="flex-1 bg-background">
       <View className="flex-1 gap-4 px-5 pt-6">
         <View className="gap-1">
-          <AppText variant="label">Review</AppText>
+          <AppText variant="label">
+            {mode === 'new' ? 'Review · New cards' : mode === 'due' ? 'Review · Due cards' : 'Review'}
+          </AppText>
           {deck ? <AppText variant="subtitle">{deck.name}</AppText> : null}
           {currentNote && !finished ? (
             <AppText variant="muted">{`Card ${index + 1} of ${queue.length}`}</AppText>
@@ -168,8 +170,20 @@ export function ReviewScreen({ deckId }: { deckId: string }) {
           <AppText variant="muted">Loading review queue…</AppText>
         ) : queue.length === 0 ? (
           <View className="gap-3">
-            <AppText variant="subtitle">No cards to review</AppText>
-            <AppText variant="small">Add a note from the deck preview — its card will appear here as new.</AppText>
+            <AppText variant="subtitle">
+              {mode === 'new'
+                ? 'No new cards'
+                : mode === 'due'
+                  ? 'Nothing due right now'
+                  : 'No cards to review'}
+            </AppText>
+            <AppText variant="small">
+              {mode === 'new'
+                ? 'Every note in this deck has been introduced. Add a note, or review due cards.'
+                : mode === 'due'
+                  ? 'No learning or review cards are due. New cards are under Now on the deck preview.'
+                  : 'Add a note from the deck preview — its card will appear here as new.'}
+            </AppText>
             <AppButton label="Back to deck" variant="primary" onPress={goBack} />
           </View>
         ) : finished || !currentNote ? (

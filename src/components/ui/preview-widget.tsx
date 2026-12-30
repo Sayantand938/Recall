@@ -8,8 +8,8 @@ export type PreviewWidgetProps = {
   children: ReactNode;
 };
 
-/** Stub widget shell for the card-preview page: labeled surface box.
- *  Real widgets replace these stubs one by one. */
+/** Labeled widget shell for preview pages: a titled surface box.
+ *  Content inside is real repository data. */
 export function PreviewWidget({ title, children }: PreviewWidgetProps) {
   return (
     <View className="gap-2 rounded-widget border border-border bg-surface px-4 py-4">

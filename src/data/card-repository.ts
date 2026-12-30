@@ -33,12 +33,29 @@ export type ReviewCard = {
   note: Note;
 };
 
+/** Which slice of the deck to study: `new` = never-reviewed cards,
+ *  `due` = learning/review cards whose due time has passed, `all` = both. */
+export type ReviewMode = 'new' | 'due' | 'all';
+
+/** Real aggregates over a deck's cards, for the Activity widget. */
+export type DeckActivity = {
+  newCount: number;
+  learningCount: number;
+  reviewCount: number;
+  relearningCount: number;
+  totalReps: number;
+  totalLapses: number;
+  lastReviewAt: number | null;
+  nextDueAt: number | null;
+};
+
 /** Async repository interface — mirrors DB calls, so callers `await`. */
 export interface CardRepository {
   /** Generate a card for every note in the deck that lacks one. */
   ensureCardsForDeck(deckId: string): Promise<void>;
-  /** Due review/learning cards first (by due date), then new cards. */
-  getReviewQueue(deckId: string, now?: Date): Promise<ReviewCard[]>;
+  /** Review queue for a mode. `all` = due cards first, then new. */
+  getReviewQueue(deckId: string, mode?: ReviewMode, now?: Date): Promise<ReviewCard[]>;
+  getDeckActivity(deckId: string, now?: Date): Promise<DeckActivity>;
   getById(id: string): Promise<Card | null>;
   /** Apply an FSRS grade and persist the rescheduled card. */
   review(id: string, rating: Rating, now?: Date): Promise<Card | null>;
@@ -224,7 +241,7 @@ function reviewCardFromRow(row: ReviewRow): ReviewCard {
   };
 }
 
-const REVIEW_SQL = `
+const REVIEW_SELECT = `
 SELECT
   c.id AS card_id, c.note_id AS card_note_id, c.deck_id AS card_deck_id,
   c.due AS card_due, c.stability AS card_stability, c.difficulty AS card_difficulty,
@@ -239,9 +256,44 @@ SELECT
   n.created_at AS note_created_at, n.updated_at AS note_updated_at
 FROM cards c
 JOIN notes n ON n.id = c.note_id
-WHERE c.deck_id = ? AND c.suspended = 0 AND (c.state = ? OR c.due <= ?)
-ORDER BY CASE WHEN c.state = ? THEN 1 ELSE 0 END, c.due ASC, c.created_at ASC
 `;
+
+const REVIEW_WHERE: Record<ReviewMode, string> = {
+  all: 'WHERE c.deck_id = ? AND c.suspended = 0 AND (c.state = ? OR c.due <= ?)',
+  new: 'WHERE c.deck_id = ? AND c.suspended = 0 AND c.state = ?',
+  due: 'WHERE c.deck_id = ? AND c.suspended = 0 AND c.state != ? AND c.due <= ?',
+};
+
+const REVIEW_ORDER: Record<ReviewMode, string> = {
+  all: 'ORDER BY CASE WHEN c.state = ? THEN 1 ELSE 0 END, c.due ASC, c.created_at ASC',
+  new: 'ORDER BY c.due ASC, c.created_at ASC',
+  due: 'ORDER BY c.due ASC, c.created_at ASC',
+};
+
+const ACTIVITY_SQL = `
+SELECT
+  COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) AS new_count,
+  COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) AS learning_count,
+  COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) AS review_count,
+  COALESCE(SUM(CASE WHEN state = ? THEN 1 ELSE 0 END), 0) AS relearning_count,
+  COALESCE(SUM(reps), 0) AS total_reps,
+  COALESCE(SUM(lapses), 0) AS total_lapses,
+  MAX(last_review) AS last_review_at,
+  MIN(CASE WHEN state != ? AND due > ? THEN due END) AS next_due_at
+FROM cards
+WHERE deck_id = ?
+`;
+
+type ActivityRow = {
+  new_count: number;
+  learning_count: number;
+  review_count: number;
+  relearning_count: number;
+  total_reps: number;
+  total_lapses: number;
+  last_review_at: number | null;
+  next_due_at: number | null;
+};
 
 function toGrade(rating: Rating): Grade | null {
   switch (rating) {
@@ -274,11 +326,47 @@ class SQLiteCardRepository implements CardRepository {
     });
   }
 
-  async getReviewQueue(deckId: string, now: Date = new Date()): Promise<ReviewCard[]> {
+  async getReviewQueue(
+    deckId: string,
+    mode: ReviewMode = 'all',
+    now: Date = new Date(),
+  ): Promise<ReviewCard[]> {
     await this.ensureCardsForDeck(deckId);
     const db = await getDatabase();
-    const rows = await db.getAllAsync<ReviewRow>(REVIEW_SQL, deckId, State.New, now.getTime(), State.New);
+    const sql = `${REVIEW_SELECT} ${REVIEW_WHERE[mode]} ${REVIEW_ORDER[mode]}`;
+    const params =
+      mode === 'new'
+        ? [deckId, State.New]
+        : mode === 'due'
+          ? [deckId, State.New, now.getTime()]
+          : [deckId, State.New, now.getTime(), State.New];
+    const rows = await db.getAllAsync<ReviewRow>(sql, params);
     return rows.map(reviewCardFromRow);
+  }
+
+  async getDeckActivity(deckId: string, now: Date = new Date()): Promise<DeckActivity> {
+    await this.ensureCardsForDeck(deckId);
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<ActivityRow>(
+      ACTIVITY_SQL,
+      State.New,
+      State.Learning,
+      State.Review,
+      State.Relearning,
+      State.New,
+      now.getTime(),
+      deckId,
+    );
+    return {
+      newCount: row?.new_count ?? 0,
+      learningCount: row?.learning_count ?? 0,
+      reviewCount: row?.review_count ?? 0,
+      relearningCount: row?.relearning_count ?? 0,
+      totalReps: row?.total_reps ?? 0,
+      totalLapses: row?.total_lapses ?? 0,
+      lastReviewAt: row?.last_review_at ?? null,
+      nextDueAt: row?.next_due_at ?? null,
+    };
   }
 
   async getById(id: string): Promise<Card | null> {
