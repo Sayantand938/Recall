@@ -32,7 +32,10 @@ function NoteForm({ deckId, note }: NoteFormProps) {
   const [explanation, setExplanation] = useState(note?.explanation ?? '');
 
   const answer = parseAnswer(answerText);
-  const canSave = question.trim().length > 0 && answer !== null;
+  const canSave =
+    question.trim().length > 0 &&
+    answer !== null &&
+    options.every((option) => option.trim().length > 0);
 
   const setOption = (index: number, value: string) => {
     setOptions((current) => current.map((entry, i) => (i === index ? value : entry)));
