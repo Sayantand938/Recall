@@ -14,51 +14,72 @@ import { AppButton } from '@/components/ui/app-button';
 import { AppText } from '@/components/ui/app-text';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { PreviewWidget } from '@/components/ui/preview-widget';
-import { StudyOption, type StudyOptionState } from '@/components/ui/study-option';
-import { useDeckNotes } from '@/hooks/use-notes';
+import { ReviewOption, type ReviewOptionState } from '@/components/ui/review-option';
+import { cardRepository, Rating } from '@/data/card-repository';
+import { useReviewQueue } from '@/hooks/use-review';
 import { useDeckStore } from '@/store/deck-store';
 
 const SWIPE_THRESHOLD = -80;
 const FLING_VELOCITY = -600;
 
-/** Study screen (stub): one note at a time. Tapping an option locks in
- *  instant feedback and reveals the explanation. Swipe left (touch) or
- *  press Space (web/desktop) for the next note. Answers are recorded in
- *  local state per note — FSRS grading attaches here later. */
-export function StudyScreen({ deckId }: { deckId: string }) {
+const gradeButtons: { label: string; rating: Rating; variant: 'primary' | 'secondary' }[] = [
+  { label: 'Again', rating: Rating.Again, variant: 'secondary' },
+  { label: 'Hard', rating: Rating.Hard, variant: 'secondary' },
+  { label: 'Good', rating: Rating.Good, variant: 'primary' },
+  { label: 'Easy', rating: Rating.Easy, variant: 'secondary' },
+];
+
+/** Review screen: one FSRS card at a time from the deck's review queue
+ *  (due cards first, then new). Tapping an option locks in instant
+ *  feedback and reveals the explanation; grading Again/Hard/Good/Easy
+ *  reschedules the card via the FSRS scheduler and advances. Swipe left
+ *  (touch) or Space (web/desktop) skips to the next card ungraded. */
+export function ReviewScreen({ deckId }: { deckId: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === deckId));
-  const { notes, loading } = useDeckNotes(deckId);
+  const { queue, loading } = useReviewQueue(deckId);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [grades, setGrades] = useState<Record<string, Rating>>({});
+  const [grading, setGrading] = useState(false);
   const [finished, setFinished] = useState(false);
   const translateX = useSharedValue(0);
 
-  const currentNote = notes.length > 0 ? notes[Math.min(index, notes.length - 1)] : null;
-  const selectedAnswer = currentNote ? (answers[currentNote.id] ?? null) : null;
+  const currentReview = queue.length > 0 ? queue[Math.min(index, queue.length - 1)] : null;
+  const currentCard = currentReview?.card ?? null;
+  const currentNote = currentReview?.note ?? null;
+  const selectedAnswer = currentCard ? (answers[currentCard.id] ?? null) : null;
 
   const summary = useMemo(() => {
-    const answered = notes.filter((note) => answers[note.id] !== undefined);
+    const graded = queue.filter((entry) => grades[entry.card.id] !== undefined);
     return {
-      answered: answered.length,
-      correct: answered.filter((note) => answers[note.id] === note.answer).length,
+      graded: graded.length,
+      correct: graded.filter((entry) => answers[entry.card.id] === entry.note.answer).length,
     };
-  }, [answers, notes]);
+  }, [answers, grades, queue]);
+
+  const advanceFrom = useCallback(
+    (from: number) => {
+      if (finished || queue.length === 0) return;
+      if (from >= queue.length - 1) {
+        setFinished(true);
+        return;
+      }
+      setIndex(from + 1);
+    },
+    [finished, queue.length],
+  );
 
   const goNext = useCallback(() => {
-    if (finished || notes.length === 0) return;
-    if (index >= notes.length - 1) {
-      setFinished(true);
-      return;
-    }
-    setIndex((current) => Math.min(current + 1, notes.length - 1));
-  }, [finished, index, notes.length]);
+    if (grading) return;
+    advanceFrom(index);
+  }, [advanceFrom, grading, index]);
 
   const goNextRef = useRef(goNext);
   useEffect(() => {
     goNextRef.current = goNext;
   }, [goNext]);
 
-  // Desktop/web: Space advances to the next note.
+  // Desktop/web: Space advances to the next card.
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -74,14 +95,34 @@ export function StudyScreen({ deckId }: { deckId: string }) {
 
   const selectOption = useCallback(
     (optionNumber: number) => {
-      if (!currentNote || selectedAnswer !== null) return;
+      if (!currentCard || selectedAnswer !== null) return;
       setAnswers((previous) =>
-        previous[currentNote.id] === undefined
-          ? { ...previous, [currentNote.id]: optionNumber }
+        previous[currentCard.id] === undefined
+          ? { ...previous, [currentCard.id]: optionNumber }
           : previous,
       );
     },
-    [currentNote, selectedAnswer],
+    [currentCard, selectedAnswer],
+  );
+
+  const applyGrade = useCallback(
+    (rating: Rating) => {
+      if (!currentCard || selectedAnswer === null || grading) return;
+      setGrading(true);
+      void cardRepository
+        .review(currentCard.id, rating)
+        .then((updated) => {
+          setGrading(false);
+          if (updated) {
+            setGrades((previous) => ({ ...previous, [currentCard.id]: rating }));
+            advanceFrom(index);
+          }
+        })
+        .catch(() => {
+          setGrading(false);
+        });
+    },
+    [advanceFrom, currentCard, grading, index, selectedAnswer],
   );
 
   const goBack = useCallback(() => {
@@ -105,7 +146,7 @@ export function StudyScreen({ deckId }: { deckId: string }) {
     transform: [{ translateX: translateX.value }],
   }));
 
-  const optionState = (optionNumber: number): StudyOptionState => {
+  const optionState = (optionNumber: number): ReviewOptionState => {
     if (selectedAnswer === null || !currentNote) return 'idle';
     if (optionNumber === currentNote.answer) return 'correct';
     if (optionNumber === selectedAnswer) return 'wrong';
@@ -116,28 +157,28 @@ export function StudyScreen({ deckId }: { deckId: string }) {
     <SafeAreaView className="flex-1 bg-background">
       <View className="flex-1 gap-4 px-5 pt-6">
         <View className="gap-1">
-          <AppText variant="label">Study</AppText>
+          <AppText variant="label">Review</AppText>
           {deck ? <AppText variant="subtitle">{deck.name}</AppText> : null}
           {currentNote && !finished ? (
-            <AppText variant="muted">{`Question ${index + 1} of ${notes.length}`}</AppText>
+            <AppText variant="muted">{`Card ${index + 1} of ${queue.length}`}</AppText>
           ) : null}
         </View>
 
         {loading ? (
-          <AppText variant="muted">Loading notes…</AppText>
-        ) : notes.length === 0 ? (
+          <AppText variant="muted">Loading review queue…</AppText>
+        ) : queue.length === 0 ? (
           <View className="gap-3">
-            <AppText variant="subtitle">No notes to study</AppText>
-            <AppText variant="small">Add a note from the deck preview, then come back to study.</AppText>
+            <AppText variant="subtitle">No cards to review</AppText>
+            <AppText variant="small">Add a note from the deck preview — its card will appear here as new.</AppText>
             <AppButton label="Back to deck" variant="primary" onPress={goBack} />
           </View>
         ) : finished || !currentNote ? (
           <View className="gap-3">
             <AppText variant="subtitle">Session complete</AppText>
             <AppText variant="small">
-              {`Answered ${summary.answered} of ${notes.length} — correct ${summary.correct}.`}
+              {`Graded ${summary.graded} of ${queue.length} — correct ${summary.correct}.`}
             </AppText>
-            <AppText variant="muted">Grading (FSRS) is not attached yet.</AppText>
+            <AppText variant="muted">Graded cards are rescheduled with FSRS.</AppText>
             <AppButton label="Back to deck" variant="primary" onPress={goBack} />
           </View>
         ) : (
@@ -152,12 +193,12 @@ export function StudyScreen({ deckId }: { deckId: string }) {
 
                 <View className="gap-2">
                   {currentNote.options.map((option, optionIndex) => (
-                    <StudyOption
-                      key={`${currentNote.id}-study-option-${optionIndex}`}
+                    <ReviewOption
+                      key={`${currentCard?.id}-option-${optionIndex}`}
                       optionNumber={optionIndex + 1}
                       option={option}
                       state={optionState(optionIndex + 1)}
-                      disabled={selectedAnswer !== null}
+                      disabled={selectedAnswer !== null || grading}
                       onPress={() => selectOption(optionIndex + 1)}
                     />
                   ))}
@@ -177,6 +218,18 @@ export function StudyScreen({ deckId }: { deckId: string }) {
                         <AppText variant="small">No explanation.</AppText>
                       )}
                     </PreviewWidget>
+                    <View className="flex-row gap-2">
+                      {gradeButtons.map((button) => (
+                        <View key={button.label} className="flex-1">
+                          <AppButton
+                            label={button.label}
+                            variant={button.variant}
+                            disabled={grading}
+                            onPress={() => applyGrade(button.rating)}
+                          />
+                        </View>
+                      ))}
+                    </View>
                   </>
                 ) : null}
               </ScrollView>
@@ -186,7 +239,9 @@ export function StudyScreen({ deckId }: { deckId: string }) {
 
         {currentNote && !finished ? (
           <AppText variant="muted" className="pb-4 text-center">
-            Swipe left — or press Space on desktop — for the next note.
+            {selectedAnswer === null
+              ? 'Swipe left — or press Space on desktop — to skip this card.'
+              : 'Grade to reschedule — or swipe/Space to skip.'}
           </AppText>
         ) : null}
       </View>

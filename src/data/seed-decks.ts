@@ -1,9 +1,13 @@
-import type { Deck } from './deck-repository';
+export type SeedDeck = {
+  id: string;
+  name: string;
+};
 
-/** Stub seed decks. Total/New/Due are stub values for now — keep apart from
- *  the repository implementation so this can become a migration script. */
-export const seedDecks: Deck[] = [
-  { id: '1', name: 'Stub deck one', total: 24, newCount: 6, due: 4 },
-  { id: '2', name: 'Stub deck two', total: 12, newCount: 0, due: 3 },
-  { id: '3', name: 'Stub deck three', total: 0, newCount: 0, due: 0 },
+/** Decks inserted once by the v1 database migration (only when the
+ *  database is first created — deleting all decks later won't resurrect
+ *  them). Total/New/Due on Home are computed from the cards table. */
+export const seedDecks: SeedDeck[] = [
+  { id: '1', name: 'Stub deck one' },
+  { id: '2', name: 'Stub deck two' },
+  { id: '3', name: 'Stub deck three' },
 ];

@@ -44,8 +44,8 @@ applies. Project-specific notes only — never copy dev-dna rules in here.
   Register third-party components in `src/theme/interop.ts` before giving
   them a `className`.
 - **Data:** screens call the zustand store in `src/store/` only; persistence
-  sits behind `src/data/deck-repository.ts` / `notes-repository.ts`
-  (in-memory stubs today, one wiring line to swap).
+  sits behind the SQLite repositories in `src/data/` (`decks`, `notes`,
+  FSRS `cards` — one card generated per note; see `database.ts`).
 - **CNG:** never edit `android/` or `ios/` by hand; configure in `app.json`.
 
 <!-- BEGIN EXPO AGENT CLI MANAGED BLOCK -->
@@ -83,7 +83,11 @@ For work on Expo apps or Expo Services, start with the `expo-overview` skill. If
 
 ## Package skills
 
-No package skills are available.
+Before using or modifying a package listed below, read its relevant skill for package-specific guidance.
+
+| Package | Skill | Read |
+| --- | --- | --- |
+| expo-sqlite | expo-sqlite | [node_modules/expo-sqlite/skills/expo-sqlite/SKILL.md](node_modules/expo-sqlite/skills/expo-sqlite/SKILL.md) |
 
 Run `npx @expo/agent-cli skills:sync` after changing dependencies to refresh this index. Run `npx @expo/agent-cli skills:list` to see available package skills.
 

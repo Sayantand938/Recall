@@ -13,11 +13,10 @@ type DeckStore = {
 
 /** Cross-screen state lives here (never in route params): the new-deck form
  *  writes through this store, so Home updates the moment it regains focus. */
-export const useDeckStore = create<DeckStore>((set, get) => ({
+export const useDeckStore = create<DeckStore>((set) => ({
   decks: [],
   loaded: false,
   load: async () => {
-    if (get().loaded) return;
     const decks = await deckRepository.list();
     set({ decks, loaded: true });
   },

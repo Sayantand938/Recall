@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { AppFab } from '@/components/ui/app-fab';
 import { AppText } from '@/components/ui/app-text';
@@ -16,9 +16,11 @@ export function HomeScreen() {
   const [query, setQuery] = useState('');
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
-  useEffect(() => {
+  const reloadDecks = useCallback(() => {
     void load();
   }, [load]);
+
+  useFocusEffect(reloadDecks);
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));

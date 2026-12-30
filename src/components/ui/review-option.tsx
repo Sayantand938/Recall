@@ -6,33 +6,33 @@ import { AppText } from './app-text';
 import { MarkdownText } from './markdown-text';
 import { colors } from '@/theme/colors';
 
-export type StudyOptionState = 'idle' | 'correct' | 'wrong' | 'dimmed';
+export type ReviewOptionState = 'idle' | 'correct' | 'wrong' | 'dimmed';
 
-export type StudyOptionProps = {
+export type ReviewOptionProps = {
   optionNumber: number;
   option: string;
-  state: StudyOptionState;
+  state: ReviewOptionState;
   disabled: boolean;
   onPress: () => void;
 };
 
-const stateClasses: Record<StudyOptionState, string> = {
+const stateClasses: Record<ReviewOptionState, string> = {
   idle: 'border-border bg-surface active:opacity-70',
   correct: 'border-text-primary bg-surface-elevated',
   wrong: 'border-border bg-surface opacity-70',
   dimmed: 'border-border bg-surface opacity-50',
 };
 
-/** One tappable option row in Study. Instant feedback is visual only in
- *  this stub: correct = white border + check, wrong pick = close icon,
- *  everything else dims once answered. Colors come from tokens. */
-export const StudyOption = memo(function StudyOption({
+/** One tappable option row in Review. Instant feedback is visual only:
+ *  correct = white border + check, wrong pick = close icon, everything
+ *  else dims once answered. Colors come from tokens. */
+export const ReviewOption = memo(function ReviewOption({
   optionNumber,
   option,
   state,
   disabled,
   onPress,
-}: StudyOptionProps) {
+}: ReviewOptionProps) {
   return (
     <Pressable
       accessibilityRole="button"

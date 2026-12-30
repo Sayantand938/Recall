@@ -70,7 +70,7 @@ function NoteForm({ deckId, note }: NoteFormProps) {
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-4 px-5 pb-10 pt-6">
           <AppText variant="small">Markdown is supported in the text fields below.</AppText>
-          <AppText variant="muted">Stub form — notes are kept in-session only for now.</AppText>
+          <AppText variant="muted">Saved notes get an FSRS card automatically.</AppText>
 
           <LabeledInput
             label="Question"

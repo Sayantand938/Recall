@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { AppButton } from '@/components/ui/app-button';
 import { AppFab } from '@/components/ui/app-fab';
@@ -18,7 +18,7 @@ const stubButtons = ['Now', 'Due', 'Custom', 'Browse'] as const;
 function noop() {}
 
 /** Stub deck-preview page: kebab menu (Rename / Delete), stub widgets,
- *  4 buttons (Now → study, Due/Custom stubs, Browse), and a FAB that opens
+ *  4 buttons (Now → review, Due/Custom stubs, Browse), and a FAB that opens
  *  the add-note form. */
 export function DeckPreviewScreen({ id }: { id: string }) {
   const deck = useDeckStore((state) => state.decks.find((entry) => entry.id === id));
@@ -28,9 +28,11 @@ export function DeckPreviewScreen({ id }: { id: string }) {
   const { notes } = useDeckNotes(id);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => {
+  const reloadDecks = useCallback(() => {
     void load();
   }, [load]);
+
+  useFocusEffect(reloadDecks);
 
   const openAddNote = useCallback(() => {
     router.push({ pathname: '/deck/[id]/add-note', params: { id } });
@@ -40,8 +42,8 @@ export function DeckPreviewScreen({ id }: { id: string }) {
     router.push({ pathname: '/deck/[id]/browse', params: { id } });
   }, [id]);
 
-  const openStudy = useCallback(() => {
-    router.push({ pathname: '/deck/[id]/study', params: { id } });
+  const openReview = useCallback(() => {
+    router.push({ pathname: '/deck/[id]/review', params: { id } });
   }, [id]);
 
   const openRename = useCallback(() => {
@@ -127,7 +129,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
             <PreviewWidget title="Notes (stub widget)">
               {lastNote ? (
                 <>
-                  <AppText variant="small">{`${notes.length} note(s) saved in this session (stub).`}</AppText>
+                  <AppText variant="small">{`${notes.length} note(s) in this deck.`}</AppText>
                   <MarkdownText>{lastNote.question}</MarkdownText>
                   {lastNote.options.map((option, index) =>
                     option.trim().length > 0 ? (
@@ -160,7 +162,7 @@ export function DeckPreviewScreen({ id }: { id: string }) {
                     label={label}
                     variant={index === 0 ? 'primary' : 'secondary'}
                     onPress={
-                      label === 'Now' ? openStudy : label === 'Browse' ? openBrowse : noop
+                      label === 'Now' ? openReview : label === 'Browse' ? openBrowse : noop
                     }
                   />
                 </View>
