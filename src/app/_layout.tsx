@@ -4,17 +4,14 @@ import '@/global.css';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { KeyboardAvoidingView, KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { colors } from '@/theme/colors';
 
 export default function RootLayout() {
   return (
-    <KeyboardProvider>
       <ThemeProvider value={DarkTheme}>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <StatusBar style="light" />
-          <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
@@ -51,9 +48,7 @@ export default function RootLayout() {
         <Stack.Screen name="statistics" options={{ title: 'Statistics' }} />
         <Stack.Screen name="sync" options={{ title: 'Sync' }} />
         </Stack>
-          </KeyboardAvoidingView>
         </GestureHandlerRootView>
       </ThemeProvider>
-    </KeyboardProvider>
   );
 }
